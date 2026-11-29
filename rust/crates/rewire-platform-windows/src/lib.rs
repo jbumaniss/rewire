@@ -7,3 +7,6 @@ pub mod capture;
 pub mod hidmaestro;
 #[cfg(any(windows, test))]
 mod report_wire;
+
+#[cfg(windows)]
+mod lease;

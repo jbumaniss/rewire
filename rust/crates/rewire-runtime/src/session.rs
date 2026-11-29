@@ -1,50 +1,15 @@
 //! Windows session: capture worker plus sole owner of virtual controller output.
-use rewire_core::activation::ActivationState;
-use rewire_core::controller::{Button, ControllerReport};
-use rewire_core::engine::{Engine, InputEvent, Publisher};
+use rewire_core::engine::Publisher;
+use crate::policy::*;
+use crate::scheduler;
+pub use crate::snapshot::Snapshot;
 use rewire_core::profile::{Profile, Settings};
 use rewire_platform_windows::{capture, hidmaestro::XboxOutput};
-use serde::Serialize;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{self, RecvTimeoutError};
+use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
-
-#[derive(Debug, Clone, Serialize)]
-pub struct Snapshot {
-    pub phase: &'static str,
-    pub error: Option<String>,
-    pub buttons: Vec<Button>,
-    pub left: [f32; 2],
-    pub right: [f32; 2],
-    pub triggers: [f32; 2],
-    pub input_events: u64,
-    pub changed_reports: u64,
-    pub worst_input_to_report_ms: f64,
-}
-
-impl Default for Snapshot {
-    fn default() -> Self {
-        Self { phase: "Stopped", error: None, buttons: Vec::new(), left: [0.0; 2],
-            right: [0.0; 2], triggers: [0.0; 2], input_events: 0,
-            changed_reports: 0, worst_input_to_report_ms: 0.0 }
-    }
-}
-
-impl Snapshot {
-    fn report(&mut self, state: ActivationState, report: ControllerReport) {
-        self.phase = match state {
-            ActivationState::Disarmed => "Disarmed",
-            ActivationState::ArmedAway => "Armed away",
-            ActivationState::Active => "Active",
-        };
-        self.buttons = Button::ALL.into_iter().filter(|b| report.buttons.contains(*b)).collect();
-        self.left = [report.left.x(), report.left.y()];
-        self.right = [report.right.x(), report.right.y()];
-        self.triggers = [report.left_trigger.value(), report.right_trigger.value()];
-    }
-}
 
 pub struct Session {
     stop: Arc<AtomicBool>,
@@ -61,7 +26,7 @@ impl Session {
         let snapshot = Arc::new(Mutex::new(Snapshot { phase: "Starting", ..Default::default() }));
         let thread_stop = stop.clone();
         let thread_snapshot = snapshot.clone();
-        let worker = thread::Builder::new().name("rewire-output".into()).spawn(move || {
+        let worker = thread::Builder::new().name("vgt-output".into()).spawn(move || {
             let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                 run(profile, hotkey, hz, thread_stop, &thread_snapshot)
             })).unwrap_or_else(|_| Err("Runtime worker panicked".into()));
@@ -87,7 +52,7 @@ impl Session {
     pub fn join(&mut self) -> Result<(), String> {
         self.request_stop();
         if let Some(worker) = self.worker.take() {
-            worker.join().map_err(|_| "Runtime worker panicked".to_string())?;
+            join_worker(worker, SESSION_JOIN_TIMEOUT, "Runtime")?;
         }
         match self.snapshot().error { Some(error) => Err(error), None => Ok(()) }
     }
@@ -99,6 +64,18 @@ impl Drop for Session {
     }
 }
 
+fn join_worker(worker: JoinHandle<()>, timeout: Duration, name: &str) -> Result<(), String> {
+    let deadline = Instant::now() + timeout;
+    while !worker.is_finished() {
+        if Instant::now() >= deadline {
+            // Dropping the handle detaches; it does not kill a native thread.
+            return Err(format!("{name} worker shutdown timed out"));
+        }
+        thread::sleep(JOIN_POLL);
+    }
+    worker.join().map_err(|_| format!("{name} worker panicked"))
+}
+
 struct CaptureGuard {
     stop: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
@@ -106,95 +83,41 @@ struct CaptureGuard {
 impl Drop for CaptureGuard {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::Release);
-        if let Some(thread) = self.thread.take() { let _ = thread.join(); }
+        if let Some(thread) = self.thread.take() {
+            let _ = join_worker(thread, CAPTURE_JOIN_TIMEOUT, "Capture");
+        }
     }
 }
 
 fn run(profile: Profile, hotkey: u16, hz: u16, stop: Arc<AtomicBool>,
        shared: &Mutex<Snapshot>) -> Result<(), String> {
-    let mut publisher = Publisher::new(XboxOutput::connect().map_err(|e| e.to_string())?);
-    let (sender, receiver) = mpsc::sync_channel(4096);
+    let output = XboxOutput::connect().map_err(|e| e.to_string())?;
+    let lease = output.capture_lease();
+    let mut publisher = Publisher::new(output);
+    let (sender, receiver) = mpsc::sync_channel(INPUT_QUEUE_CAPACITY);
     let (ready_tx, ready_rx) = mpsc::sync_channel(1);
     let failed = Arc::new(AtomicBool::new(false));
     let capture_stop = stop.clone();
     let capture_failed = failed.clone();
     let capture_profile = profile.clone();
-    let worker = thread::Builder::new().name("rewire-input".into()).spawn(move || {
+    let worker = thread::Builder::new().name("vgt-input".into()).spawn(move || {
+        let _lease = lease;
         capture::run(&capture_profile, hotkey, sender, capture_stop, capture_failed, ready_tx);
     }).map_err(|e| e.to_string())?;
-    let guard = CaptureGuard { stop: stop.clone(), thread: Some(worker) };
+    let mut guard = CaptureGuard { stop: stop.clone(), thread: Some(worker) };
     let result = (|| {
-        ready_rx.recv_timeout(Duration::from_secs(5)).map_err(|e| e.to_string())??;
-        let mut engine = Engine::new(profile);
-        let mut stats = Snapshot::default();
-        stats.report(engine.state(), engine.report());
-        *shared.lock().unwrap_or_else(|e| e.into_inner()) = stats.clone();
-        let interval = Duration::from_secs_f64(1.0 / f64::from(hz));
-        let origin = Instant::now();
-        let mut next_tick = origin + interval;
-        let mut next_snapshot = origin + Duration::from_millis(50);
-        let mut pending_motion: Option<Instant> = None;
-        while !stop.load(Ordering::Acquire) {
-            if failed.load(Ordering::Acquire) {
-                return Err(ready_rx.try_recv().ok().and_then(Result::err)
-                    .unwrap_or_else(|| "Input capture failed or queue overflowed".into()));
-            }
-            if guard.thread.as_ref().is_some_and(JoinHandle::is_finished) {
-                return Err("Input capture stopped unexpectedly".into());
-            }
-            let now = Instant::now();
-            let timeout = next_tick.saturating_duration_since(now).min(Duration::from_millis(5));
-            match receiver.recv_timeout(timeout) {
-                Ok(message) => {
-                    if stop.load(Ordering::Acquire) { break; }
-                    if failed.load(Ordering::Acquire) {
-                        return Err("Input capture failed or queue overflowed".into());
-                    }
-                    if message.at.elapsed() > Duration::from_millis(100) {
-                        return Err("Input backlog exceeded 100 ms; disarmed".into());
-                    }
-                    stats.input_events += 1;
-                    match message.event {
-                        InputEvent::Motion(..) => {
-                            pending_motion.get_or_insert(message.at);
-                        }
-                        InputEvent::Activation(_) => { pending_motion = None; }
-                        _ => {}
-                    }
-                    if let Some(report) = engine.handle(message.event, message.at.saturating_duration_since(origin))
-                        && publisher.publish(report).map_err(|e| e.to_string())?
-                    {
-                        stats.changed_reports += 1;
-                        stats.worst_input_to_report_ms = stats.worst_input_to_report_ms
-                            .max(message.at.elapsed().as_secs_f64() * 1000.0);
-                    }
-                }
-                Err(RecvTimeoutError::Timeout) => {}
-                Err(RecvTimeoutError::Disconnected) => return Err("Input capture disconnected".into()),
-            }
-            let now = Instant::now();
-            if now >= next_tick {
-                next_tick = now + interval;
-                if publisher.publish(engine.tick(now.saturating_duration_since(origin))).map_err(|e| e.to_string())? {
-                    stats.changed_reports += 1;
-                    if let Some(at) = pending_motion {
-                        stats.worst_input_to_report_ms = stats.worst_input_to_report_ms
-                            .max(at.elapsed().as_secs_f64() * 1000.0);
-                    }
-                }
-                pending_motion = None;
-            }
-            if now >= next_snapshot {
-                stats.report(engine.state(), engine.report());
-                *shared.lock().unwrap_or_else(|e| e.into_inner()) = stats.clone();
-                next_snapshot = now + Duration::from_millis(50);
-            }
-        }
+        ready_rx.recv_timeout(CAPTURE_START_TIMEOUT).map_err(|e| e.to_string())??;
+        scheduler::Schedule { receiver, ready_rx: &ready_rx, stop: &stop, failed: &failed,
+            capture_worker: guard.thread.as_ref().ok_or("Capture worker missing")?, shared }
+            .run(profile, hz, &mut publisher)?;
+
         Ok(())
     })();
     // Neutralize before releasing input hooks, even when the loop failed.
     stop.store(true, Ordering::Release);
     let neutral = publisher.neutralize().map_err(|e| e.to_string());
+    let joined = guard.thread.take().map_or(Ok(()), |worker|
+        join_worker(worker, CAPTURE_JOIN_TIMEOUT, "Capture"));
     drop(guard);
     let close = publisher.into_inner().close().map_err(|e| e.to_string());
     let capture_result = if failed.load(Ordering::Acquire) {
@@ -203,5 +126,5 @@ fn run(profile: Profile, hotkey: u16, hz: u16, stop: Arc<AtomicBool>,
     } else {
         Ok(())
     };
-    result.and(neutral).and(capture_result).and(close)
+    result.and(neutral).and(joined).and(capture_result).and(close)
 }

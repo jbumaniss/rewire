@@ -46,21 +46,22 @@ impl Resources {
     // Hooks are installed on the same thread that owns CONTEXT and the message pump.
     unsafe {
         let instance = GetModuleHandleW(null());
+        if instance.is_null() { return Err(io::Error::last_os_error()); }
         let class: Vec<u16> = "STATIC\0".encode_utf16().collect();
         self.window = CreateWindowExW(0, class.as_ptr(), null(), 0, 0, 0, 0, 0,
             HWND_MESSAGE, null_mut(), instance, null());
-        if resources.window.is_null() { return Err(io::Error::last_os_error()); }
+        if self.window.is_null() { return Err(io::Error::last_os_error()); }
         let device = RAWINPUTDEVICE {
-            usUsagePage: GENERIC_DESKTOP_PAGE, usUsage: MOUSE_USAGE, dwFlags: RIDEV_INPUTSINK, hwndTarget: resources.window,
+            usUsagePage: GENERIC_DESKTOP_PAGE, usUsage: MOUSE_USAGE, dwFlags: RIDEV_INPUTSINK, hwndTarget: self.window,
         };
         if RegisterRawInputDevices(&device, 1, size_of::<RAWINPUTDEVICE>() as u32) == 0 {
             return Err(io::Error::last_os_error());
         }
         self.raw = true;
         self.keyboard = SetWindowsHookExW(WH_KEYBOARD_LL, Some(keyboard_hook), instance, 0);
-        if resources.keyboard.is_null() { return Err(io::Error::last_os_error()); }
+        if self.keyboard.is_null() { return Err(io::Error::last_os_error()); }
         self.mouse = SetWindowsHookExW(WH_MOUSE_LL, Some(mouse_hook), instance, 0);
-        if resources.mouse.is_null() { return Err(io::Error::last_os_error()); }
+        if self.mouse.is_null() { return Err(io::Error::last_os_error()); }
     }
         Ok(())
     }

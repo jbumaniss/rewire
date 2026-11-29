@@ -1,10 +1,12 @@
 //! Managed SDK process adapter. No retired ViGEm libraries or private driver ABI.
+use crate::lease::SessionLease;
 use crate::report_wire::{PROTOCOL, encode};
 use rewire_core::controller::{ControllerOutput, ControllerReport};
 use std::io::{self, BufRead, BufReader, Write};
 use std::os::windows::process::CommandExt;
 use std::path::PathBuf;
 use std::process::{Child, ChildStdin, Command, Stdio};
+use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver};
 use std::thread;
 use std::time::Duration;
@@ -105,16 +107,21 @@ impl Drop for Bridge {
 
 pub struct XboxOutput {
     bridge: Bridge,
+    lease: Arc<SessionLease>,
 }
 
 impl XboxOutput {
     pub fn connect() -> io::Result<Self> {
         // Only the explicitly built sibling executable is executed. Never PATH.
         let path = std::env::current_exe()?.with_file_name(BRIDGE_NAME);
-        let mut output = Self { bridge: Bridge::start(path)? };
+        let lease = Arc::new(SessionLease::acquire()?);
+        let mut output = Self { bridge: Bridge::start(path)?, lease };
         output.neutralize()?;
         Ok(output)
     }
+
+    /// Keep the exclusive session lease alive for a capture worker, even if shutdown times out.
+    pub fn capture_lease(&self) -> impl Send + 'static { Arc::clone(&self.lease) }
 
     pub fn close(mut self) -> io::Result<()> {
         let neutral = self.neutralize();

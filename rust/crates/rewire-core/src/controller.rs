@@ -13,7 +13,6 @@ pub enum Button {
     Menu,
     View,
     Guide,
-    Touchpad,
     DpadUp,
     DpadDown,
     DpadLeft,
@@ -24,9 +23,9 @@ pub enum Button {
 pub struct Buttons(u16);
 
 impl Button {
-    pub const ALL: [Self; 16] = [Self::South, Self::East, Self::West, Self::North,
+    pub const ALL: [Self; 15] = [Self::South, Self::East, Self::West, Self::North,
         Self::LeftShoulder, Self::RightShoulder, Self::LeftStick, Self::RightStick,
-        Self::Menu, Self::View, Self::Guide, Self::Touchpad, Self::DpadUp,
+        Self::Menu, Self::View, Self::Guide, Self::DpadUp,
         Self::DpadDown, Self::DpadLeft, Self::DpadRight];
 }
 

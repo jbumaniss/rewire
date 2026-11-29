@@ -1,0 +1,40 @@
+//! Low-rate application state projection.
+use rewire_core::activation::ActivationState;
+use rewire_core::controller::{Button, ControllerReport};
+use serde::Serialize;
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Snapshot {
+    pub phase: &'static str,
+    pub error: Option<String>,
+    pub buttons: Vec<Button>,
+    pub left: [f32; 2],
+    pub right: [f32; 2],
+    pub triggers: [f32; 2],
+    pub input_events: u64,
+    pub changed_reports: u64,
+    pub worst_input_to_report_ms: f64,
+}
+
+impl Default for Snapshot {
+    fn default() -> Self {
+        Self { phase: "Stopped", error: None, buttons: Vec::new(), left: [0.0; 2],
+            right: [0.0; 2], triggers: [0.0; 2], input_events: 0,
+            changed_reports: 0, worst_input_to_report_ms: 0.0 }
+    }
+}
+
+impl Snapshot {
+    pub(crate) fn report(&mut self, state: ActivationState, report: ControllerReport) {
+        self.phase = match state {
+            ActivationState::Disarmed => "Disarmed",
+            ActivationState::ArmedAway => "Armed away",
+            ActivationState::Active => "Active",
+        };
+        self.buttons = Button::ALL.into_iter().filter(|b| report.buttons.contains(*b)).collect();
+        self.left = [report.left.x(), report.left.y()];
+        self.right = [report.right.x(), report.right.y()];
+        self.triggers = [report.left_trigger.value(), report.right_trigger.value()];
+    }
+}
+

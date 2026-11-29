@@ -1,6 +1,5 @@
 //! Named persistent mappings. No executable names or game-specific behavior.
 use crate::aim::AimSettings;
-use crate::controller::Button;
 use crate::mapping::{Binding, Control, Input};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
@@ -86,9 +85,6 @@ impl Settings {
                         && ![0x10, 0x11, 0x12, 0xA4, 0xA5, 0x5B, 0x5C].contains(&code) => {},
                     Input::Mouse(code) if (1..=5).contains(&code) => {},
                     _ => return Err("Invalid or reserved input"),
-                }
-                if b.control == Control::Button(Button::Touchpad) {
-                    return Err("Touchpad is not supported by the Xbox backend");
                 }
             }
         }

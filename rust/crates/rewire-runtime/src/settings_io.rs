@@ -8,7 +8,7 @@ use tempfile::NamedTempFile;
 pub fn default_path() -> io::Result<PathBuf> {
     let root = std::env::var_os("LOCALAPPDATA")
         .ok_or_else(|| io::Error::other("LOCALAPPDATA is missing; supply a config path"))?;
-    Ok(PathBuf::from(root).join("RewireNative").join("profiles.json"))
+    Ok(PathBuf::from(root).join(rewire_core::APP_DIRECTORY).join("profiles.json"))
 }
 
 pub fn load(path: &Path) -> Result<Settings, String> {
