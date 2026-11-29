@@ -283,6 +283,8 @@ class App:
         tk.Checkbutton(foot, text="Invert Y", variable=self.inv, command=lambda: self.set_aim("invert_y"),
                        bg=BG, fg=DIM, selectcolor=BG, activebackground=BG, activeforeground=FG,
                        font=self.font(9, False)).pack(side="left")
+        advanced = tk.Button(foot, text="Advanced aim…", command=self.open_aim_settings)
+        advanced.pack(side="left", padx=(14, 0))
         other = "PlayStation" if eng.xbox else "Xbox"
         sw = tk.Label(foot, text=f"Playing on {other}? Switch", bg=BG, fg=MUTE, font=self.font(9, False), cursor="hand2")
         sw.pack(side="left", padx=(18, 0))
@@ -758,6 +760,10 @@ class App:
         self.quit()
         subprocess.Popen([os.path.join(os.path.dirname(sys.executable), "pythonw.exe"), ENTRY_POINT],
                          cwd=HERE)
+
+    def open_aim_settings(self):
+        from .presentation.aim_settings import open_aim_settings
+        open_aim_settings(self.root, self.eng.settings, self._commit_settings)
 
     def set_aim(self, key):
         value = bool(self.inv.get()) if key == "invert_y" else round(self.sliders[key].value, 3)

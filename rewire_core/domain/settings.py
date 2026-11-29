@@ -14,6 +14,7 @@ MODES = ("foot", "drive")
 CFG_VERSION = 2
 DEFAULT_TOGGLE = "F10"
 DEFAULT_TARGETS = ("veyra_qml_ui.exe",)
+MAX_WINDOW_MS = 60.0
 
 
 def _number(value, default, minimum, maximum=None):
@@ -35,13 +36,25 @@ class AimSettings:
     curve: float = 1.0
     window_ms: float = 16.0
     invert_y: bool = False
+    look_horizontal: float = 1.0
+    look_vertical: float = 1.0
+    aim_horizontal: float = 1.5
+    aim_vertical: float = 1.5
+    smoothing_ms: float = 6.0
+    full_scale_cps: float = 12000.0
 
     def __post_init__(self):
         for name, minimum, maximum in (
-            ("sensitivity", 0.05, None),
+            ("sensitivity", 0.05, 100.0),
             ("anti_deadzone", 0.0, 0.9),
-            ("curve", 0.2, None),
-            ("window_ms", 1.0, 60.0),
+            ("curve", 0.2, 5.0),
+            ("window_ms", 1.0, MAX_WINDOW_MS),
+            ("look_horizontal", 0.1, 10.0),
+            ("look_vertical", 0.1, 10.0),
+            ("aim_horizontal", 0.1, 10.0),
+            ("aim_vertical", 0.1, 10.0),
+            ("smoothing_ms", 0.0, 100.0),
+            ("full_scale_cps", 100.0, 100000.0),
         ):
             default = type(self).__dataclass_fields__[name].default
             object.__setattr__(self, name, _number(getattr(self, name), default, minimum, maximum))

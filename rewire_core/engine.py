@@ -241,7 +241,6 @@ class Engine:
     def tick(self, now, dt):
         with self.lock:
             a = self.settings.aim
-            bx, by = self.aim.step(now, dt, a) if self.live else (0, 0)
             pending = self.metrics.take_pending()
             live = self.live
             active = self.inputs.active(now)
@@ -266,10 +265,10 @@ class Engine:
                 lx = self.steer
             else:
                 self.steer = 0.0
-            # right stick from mouse velocity
-            if a.invert_y:
-                by = -by
-            rx, ry = bx / 127.0, -by / 127.0
+            # Use the mapped aim action, not a hard-coded mouse button. Driving L2 is brake.
+            aiming = self.mode == "foot" and "L2" in targets
+            rx, mouse_y = self.aim.step(time.perf_counter(), dt, a, aiming=aiming) if live else (0.0, 0.0)
+            ry = mouse_y if a.invert_y else -mouse_y
             lt = 1.0 if "L2" in targets else 0.0
             rt = 1.0 if "R2" in targets else 0.0
             real = self.real.state

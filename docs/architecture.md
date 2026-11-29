@@ -63,3 +63,7 @@ The production runtime no longer polls puppet.json or runs first-person/calibrat
 ## Quality gates
 
 CI runs Python 3.12 on Windows and Linux: Ruff correctness rules, compilation, unit tests, a Windows import smoke check, and a synthetic aim benchmark. Driver installation is not part of CI. The runtime requirement files separate the virtual controller, optional NumPy detection and optional pygame physical controller forwarding. Tested direct dependency versions are pinned; this is not a complete transitive lockfile. The optional OpenCLIP experiment is isolated from runtime installation.
+
+## Precision mouse engine
+
+Mouse counts are accumulated in an O(1)-amortized rolling window, filtered as velocity, scaled per axis for look or mapped on-foot aim, then passed through a radial deadzone/curve. Output stays normalized float until the controller adapter. Defaults: 16 ms window, 6 ms smoothing, look multipliers 1.0, aim multipliers 1.5, full-scale reference 12000 counts/s (twice the old reference, increasing headroom at existing high sensitivity). No 8-bit intermediate, movement gate, replay debt or experimental ramp boost. Existing sensitivity, curve, and starting push values migrate; the feel intentionally changes. Advanced aim settings expose the new controls. Game-side camera acceleration and streaming latency cannot be removed by the mapper.
