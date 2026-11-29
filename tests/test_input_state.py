@@ -37,3 +37,11 @@ class InputStateTests(unittest.TestCase):
         state.pulse("WheelDown", 1, 0.07, accept=True)
         state.release_game_inputs()
         self.assertFalse(state.active(1))
+
+    def test_key_passed_to_windows_before_activation_cannot_be_stolen_by_repeat(self):
+        state = InputState()
+        self.assertFalse(state.press("W", True, accept=False).swallowed)
+        self.assertFalse(state.press("W", True, accept=True).swallowed)
+        self.assertFalse(state.active(0))
+        self.assertFalse(state.press("W", False, accept=True).swallowed)
+        self.assertTrue(state.press("W", True, accept=True).started)

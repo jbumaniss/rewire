@@ -169,9 +169,10 @@ class Engine:
 
     # -- hook thread. Only swallow an "up" whose "down" we swallowed,
     # so nothing is ever left half-pressed in Veyra or Windows.
-    def _press(self, name, down, pulse=False, allow_unbound=False):
+    def _press(self, name, down, pulse=False, allow_unbound=False, passthrough=False):
         with self.lock:
-            accept = self.live and not self.capture_failed.is_set() and (allow_unbound or name in self.bound)
+            accept = (self.live and not passthrough and not self.capture_failed.is_set()
+                      and (allow_unbound or name in self.bound))
             now = time.perf_counter()
             if pulse:
                 if not self.inputs.pulse(name, now, 0.07, accept=accept):
@@ -264,10 +265,9 @@ class Engine:
             if down and not self.calib:
                 self.start_calib()
             return True
-        if alt and down:
-            return False              # keep Alt+Tab / Alt+F4 working
         name = VK_NAME.get(vk)
-        return self._press(name, down) if name else False
+        # Preserve ownership while keeping new Alt shortcuts in Windows.
+        return self._press(name, down, passthrough=alt) if name else False
 
     def on_mouse(self, name, down):
         if name.startswith("Wheel"):
