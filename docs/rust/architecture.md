@@ -6,6 +6,8 @@ Status: proposed architecture; only the portable controller and activation found
 
 Windows x64 first. Xbox Remote Play is the initial compatibility gate; DualShock 4 is the next backend. A controller mapper cannot exceed the game's own camera turn-rate limit or eliminate network/display latency. No custom kernel driver, automatic gameplay actions, cloud service, or mandatory Python runtime. Preserve the original license and attribution.
 
+The product is a universal keyboard/mouse-to-controller mapper, not a GTA-specific utility. One active, user-editable mapping is sufficient for the initial release. A physical input maps to the same controller control regardless of gameplay context. The game interprets that controller control. No car/walking layouts, automatic mode switching, screenshots, image recognition, AI classification, or game-specific behaviour are in scope. Optional manually selected saved profiles can be considered later, but are not required to use the mapper.
+
 ## Components
 
 ```mermaid
@@ -13,7 +15,7 @@ flowchart TD
     UI["Vue + TypeScript (planned)"] <-->|"Tauri commands and snapshots"| APP["Application facade"]
     APP --> CORE["Portable runtime core"]
     WIN["Windows input and focus adapter"] --> CORE
-    CORE --> PROFILE["Profile and mapping rules"]
+    CORE --> PROFILE["User-defined bindings"]
     CORE --> AIM["Calibrated mouse translation"]
     CORE --> STATE["Controller report"]
     STATE --> PORT["Controller output port"]
@@ -22,8 +24,6 @@ flowchart TD
     XB --> BUS["External ViGEmBus driver"]
     PS --> BUS
     BUS --> RP["Remote Play"]
-    CAP["Optional window capture"] --> DET["Game-specific detector"]
-    DET --> CORE
     CORE --> SNAP["Runtime snapshot"]
     SNAP --> APP
 ```
@@ -62,7 +62,7 @@ Only create additional crates when their functionality is implemented. No empty 
 3. Evaluate `vigem-rust` against `vigem-client` and the already working ViGEmBus. Choose based on Windows compile, virtual device visibility, report encoding, teardown and licenses. [vigem-rust](https://docs.rs/vigem-rust/), [vigem-client](https://docs.rs/vigem-client/). ViGEmBus retirement remains an external risk. No new driver.
 4. Prefer Tauri 2 + Vue 3 + TypeScript after headless validation. [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) require Windows build tools and WebView2. WebView is optional for the core; benchmark resident memory before choosing final GUI.
 5. Prefer Serde for versioned profile encoding, tracing for diagnostics, standard synchronization first, proptest and Criterion for dev tests and benchmarks. Evaluate dependencies before adding them. No arbitrary optimization claim.
-6. Optional capture: evaluate Windows Graphics Capture via windows-capture. Only after compatibility and false-positive testing. Detection must never override or prevent manual mode changes.
+6. Do not include window capture or game-state detection. Neither is necessary to translate physical inputs into controller reports. No screen-capture dependencies or automatic layout changes.
 7. Preserve physical-controller forwarding as a later opt-in feature. No HidHide global changes until ownership/rollback has been proved.
 
 ## Runtime invariants
@@ -73,8 +73,9 @@ Only create additional crates when their functionality is implemented. No empty 
 - No platform pointer or native handle crosses the portable boundary except opaque numeric window identity. Target window destruction must invalidate activation.
 - Floating-point normalized controller reports are encoded only at the platform edge.
 - The output worker exclusively owns its controller; shutdown and restart require acknowledged release. External driver failure may prevent a neutral report, so failure is surfaced and target disposal attempted.
-- Native callbacks and UI never wait on slow capture, logging or persistence.
-- Game-specific labels, mappings, steering and camera calibration live in profiles; no game constants in scheduler.
+- Native callbacks and UI never wait on logging or persistence.
+- Mapping rules use controller controls rather than game actions. Keyboard movement maps to left-stick directions; mouse relative movement maps to the right stick; users can bind keyboard and mouse buttons to triggers and other controller buttons. No game constants in the scheduler.
+- Keep generic adjustable mouse translation (sensitivity, deadzone compensation and axis inversion), without automatically selecting gameplay-dependent tuning. Optional manually selected profiles are a future feature.
 - No input capture until startup completes. No global input suppression while disarmed beyond ownership of already captured press/release pairs.
 - All unsafe Windows calls belong to documented platform adapter blocks. Driver or thread lifetime is tested on Windows, not inferred from Rust ownership.
 
