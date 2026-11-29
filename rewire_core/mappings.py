@@ -22,6 +22,8 @@ TARGETS = {
     "LS_UP": "↑", "LS_DOWN": "↓", "LS_LEFT": "←", "LS_RIGHT": "→",
     "MODE": "⇄",
 }
+BUTTON_TARGETS = frozenset(TARGETS) - {"MODE", "LS_UP", "LS_DOWN", "LS_LEFT", "LS_RIGHT", "L2", "R2"}
+
 # GTA 6 default PS5 scheme, driven by GTA V's PC keys.
 FOOT = {
     "W": ["LS_UP"], "A": ["LS_LEFT"], "S": ["LS_DOWN"], "D": ["LS_RIGHT"],

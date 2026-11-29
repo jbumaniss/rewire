@@ -10,30 +10,21 @@ import threading
 import time
 import traceback
 
-import vgamepad as vg
-
+from .application.controller_output import ControllerOutput
+from .domain.controller_state import ControllerState
 from .activation import WindowActivation
 from .aim import Aim
 from .config import HERE
-from .controllers import RealPad, XBTN, BTN, SPECIAL, DS4B, DPAD_DIR
-from .mappings import VK, VK_NAME
+from .controllers import RealPad
+from .mappings import BUTTON_TARGETS, VK, VK_NAME
 from .win32 import u32, foreground_window, key_pressed, hide_point
 
 class Engine:
-    def __init__(self, cfg):
+    def __init__(self, cfg, output: ControllerOutput):
         self.cfg = cfg
         self.xbox = cfg.get("console") == "xbox"
-        self.pad = vg.VX360Gamepad() if self.xbox else vg.VDS4Gamepad()
+        self.output = output
         self.real = RealPad(self)
-        real = self.real
-
-        def on_rumble(client, target, large_motor, small_motor, lightbar_color, user_data):
-            real.rumble = (large_motor, small_motor)   # the game's rumble goes back to the real pad
-        try:
-            self.pad.register_notification(callback_function=on_rumble)
-            self._rumble_cb = on_rumble
-        except Exception:
-            pass
         self.lock = threading.Lock()
         self.activation = WindowActivation(os.getpid())
         self.live = False          # derived from the selected window
@@ -47,7 +38,7 @@ class Engine:
         self.eyes_hold = 0.0
         self.eyes_proc = None
         self.hwnd = None
-        self.out = frozenset()
+        self.controller_state = ControllerState()
         self.calib = None          # F9 test pattern: [(start, end, stick x)]
         self.swipe = None          # F8 swipe test: [(start, end, counts/s, ramp_ms)]
         self.puppet = None         # puppet.json: inputs Claude holds until a set time
@@ -56,7 +47,6 @@ class Engine:
         self.card_seen = []        # the last few card readings (time, yes, numbers), saved when Caps says the eyes missed
         self.wake = threading.Event()   # input arrived: send it now, don't wait for the next tick
         self.stat = [0, 0.0, 0.0, 0]    # mouse events, worst event->output delay, worst tick gap, ticks
-        self.rs = self.ls = (0.0, 0.0)
         self.error = False
         self.running = True
         self.rebuild_maps()
@@ -286,8 +276,7 @@ class Engine:
             self.aim.reset()
             self.steer = 0.0
             self.calib = self.swipe = self.macro = None
-        self.pad.reset(); self.pad.update()
-        self.rs = self.ls = (0.0, 0.0)
+        self.publish(ControllerState())
 
     def set_live(self, on):
         with self.lock:
@@ -431,7 +420,7 @@ class Engine:
                 self.macro = None
         pup = self.puppet
         if self.live and pup and time.time() < pup.get("until", 0):
-            targets |= set(pup.get("buttons", ())) & (set(BTN) | set(SPECIAL) | {"DUP", "DDOWN", "DLEFT", "DRIGHT"})
+            targets |= set(pup.get("buttons", ())) & BUTTON_TARGETS
             if lx == 0 and ly == 0:
                 lx, ly = float(pup.get("lx", 0)), float(pup.get("ly", 0))
             if rx == 0 and ry == 0:
@@ -450,38 +439,10 @@ class Engine:
                 if math.hypot(real["rx"], real["ry"]) > 0.15:
                     rx, ry = real["rx"], real["ry"]
             lt, rt = max(lt, real["lt"]), max(rt, real["rt"])
-        p = self.pad
-        p.reset()
-        if self.xbox:
-            for t in targets:
-                if t in XBTN:
-                    p.press_button(XBTN[t])
-            p.left_trigger_float(lt if lt > 0.08 else 0.0)
-            p.right_trigger_float(rt if rt > 0.08 else 0.0)
-            p.left_joystick_float(lx, ly)     # XInput: positive y = up
-            p.right_joystick_float(rx, ry)
-            p.update()
-            self.ls, self.rs = (lx, ly), (rx, ry)
-            return
-        for t in targets:
-            if t in BTN:
-                p.press_button(BTN[t])
-            elif t in SPECIAL:
-                p.press_special_button(SPECIAL[t])
-        if lt > 0.08:      # a real trigger resting slightly pressed must not aim or fire
-            p.press_button(DS4B.DS4_BUTTON_TRIGGER_LEFT); p.left_trigger_float(lt)
-        if rt > 0.08:
-            p.press_button(DS4B.DS4_BUTTON_TRIGGER_RIGHT); p.right_trigger_float(rt)
-        hx = ("DRIGHT" in targets) - ("DLEFT" in targets)
-        hy = ("DUP" in targets) - ("DDOWN" in targets)
-        p.directional_pad(DPAD_DIR[(hx, hy)])
-        p.left_joystick_float(lx, -ly)    # DS4: positive y = down
-        p.right_joystick_float(rx, -ry)
-        p.update()
-        self.ls, self.rs = (lx, ly), (rx, ry)
-        out = set(targets)
-        if lt > 0.08: out.add("L2")
-        if rt > 0.08: out.add("R2")
-        for name, on in (("LS_UP", ly > 0.3), ("LS_DOWN", ly < -0.3), ("LS_LEFT", lx < -0.3), ("LS_RIGHT", lx > 0.3)):
-            if on: out.add(name)
-        self.out = frozenset(out)
+        self.publish(ControllerState(
+            buttons=frozenset(targets), lx=lx, ly=ly, rx=rx, ry=ry, lt=lt, rt=rt
+        ))
+
+    def publish(self, state: ControllerState) -> None:
+        self.output.send(state)
+        self.controller_state = state

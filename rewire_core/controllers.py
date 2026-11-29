@@ -1,4 +1,4 @@
-"""Virtual gamepad mappings and optional physical-controller integration."""
+"""Optional physical-controller integration and HidHide lifecycle."""
 import json
 import os
 import subprocess
@@ -6,29 +6,6 @@ import sys
 import threading
 import time
 
-import vgamepad as vg
-
-DS4B, DS4S, DPAD = vg.DS4_BUTTONS, vg.DS4_SPECIAL_BUTTONS, vg.DS4_DPAD_DIRECTIONS
-BTN = {"CROSS": DS4B.DS4_BUTTON_CROSS, "CIRCLE": DS4B.DS4_BUTTON_CIRCLE,
-       "SQUARE": DS4B.DS4_BUTTON_SQUARE, "TRIANGLE": DS4B.DS4_BUTTON_TRIANGLE,
-       "L1": DS4B.DS4_BUTTON_SHOULDER_LEFT, "R1": DS4B.DS4_BUTTON_SHOULDER_RIGHT,
-       "L3": DS4B.DS4_BUTTON_THUMB_LEFT, "R3": DS4B.DS4_BUTTON_THUMB_RIGHT,
-       "OPTIONS": DS4B.DS4_BUTTON_OPTIONS, "SHARE": DS4B.DS4_BUTTON_SHARE}
-SPECIAL = {"PS": DS4S.DS4_SPECIAL_BUTTON_PS, "TOUCHPAD": DS4S.DS4_SPECIAL_BUTTON_TOUCHPAD}
-DPAD_DIR = {(0, 1): DPAD.DS4_BUTTON_DPAD_NORTH, (1, 1): DPAD.DS4_BUTTON_DPAD_NORTHEAST,
-            (1, 0): DPAD.DS4_BUTTON_DPAD_EAST, (1, -1): DPAD.DS4_BUTTON_DPAD_SOUTHEAST,
-            (0, -1): DPAD.DS4_BUTTON_DPAD_SOUTH, (-1, -1): DPAD.DS4_BUTTON_DPAD_SOUTHWEST,
-            (-1, 0): DPAD.DS4_BUTTON_DPAD_WEST, (-1, 1): DPAD.DS4_BUTTON_DPAD_NORTHWEST,
-            (0, 0): DPAD.DS4_BUTTON_DPAD_NONE}
-
-XB = vg.XUSB_BUTTON
-XBTN = {"CROSS": XB.XUSB_GAMEPAD_A, "CIRCLE": XB.XUSB_GAMEPAD_B, "SQUARE": XB.XUSB_GAMEPAD_X,
-        "TRIANGLE": XB.XUSB_GAMEPAD_Y, "L1": XB.XUSB_GAMEPAD_LEFT_SHOULDER,
-        "R1": XB.XUSB_GAMEPAD_RIGHT_SHOULDER, "L3": XB.XUSB_GAMEPAD_LEFT_THUMB,
-        "R3": XB.XUSB_GAMEPAD_RIGHT_THUMB, "OPTIONS": XB.XUSB_GAMEPAD_START, "SHARE": XB.XUSB_GAMEPAD_BACK,
-        "TOUCHPAD": XB.XUSB_GAMEPAD_BACK, "PS": XB.XUSB_GAMEPAD_GUIDE,
-        "DUP": XB.XUSB_GAMEPAD_DPAD_UP, "DDOWN": XB.XUSB_GAMEPAD_DPAD_DOWN,
-        "DLEFT": XB.XUSB_GAMEPAD_DPAD_LEFT, "DRIGHT": XB.XUSB_GAMEPAD_DPAD_RIGHT}
 HIDHIDE = r"C:\Program Files\Nefarius Software Solutions\HidHide\x64\HidHideCLI.exe"
 OUR_PAD_GUID = "4c050000c4050000"   # vendor 054C / product 05C4: the virtual DS4 Rewire creates
 
@@ -93,6 +70,9 @@ class RealPad(threading.Thread):
         self.state = None        # latest reading, replaced whole (no lock needed)
         self.name = ""
         self.rumble = (0, 0)
+
+    def set_rumble(self, large_motor: int, small_motor: int) -> None:
+        self.rumble = (large_motor, small_motor)
 
     def run(self):
         os.environ["PYGAME_HIDE_SUPPORT_PROMPT"] = "1"

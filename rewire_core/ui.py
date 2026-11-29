@@ -624,11 +624,12 @@ class App:
         if not items:
             return
         e, c, z = self.eng, self.ip, self.s
+        state = e.controller_state
         cx, top = self.pad_box
-        for dot, (x, y), (px, py) in zip(self.pad_dots, (e.ls, e.rs), ((cx - 105, top + 190), (cx + 105, top + 190))):
+        for dot, (x, y), (px, py) in zip(self.pad_dots, (state.left_stick, state.right_stick), ((cx - 105, top + 190), (cx + 105, top + 190))):
             px, py = (px + x * 16) * z, (py - y * 16) * z
             c.coords(dot, px - 5 * z, py - 5 * z, px + 5 * z, py + 5 * z)
-        lit = e.out
+        lit = state.active_indicators
         if lit == self.pad_lit:
             return
         for t, (body_id, gl, label, col) in items.items():

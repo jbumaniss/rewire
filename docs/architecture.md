@@ -22,3 +22,20 @@ Run with Python 3.12:
 On Windows, verify that joy.cpl lists the virtual controller, Xbox Remote Play accepts the configured hotkey, WASD and mouse work, Alt+Tab releases input, and returning to the bound window resumes it. Check that closing the app releases its virtual controller.
 
 The mouse conversion algorithm and existing gameplay layouts have not been tuned in this foundation change.
+
+## Controller output boundary
+
+The engine publishes one immutable `ControllerState` through the `ControllerOutput` protocol. Axes use normalized floats (positive Y is up); trigger normalization is shared. The composition root constructs the platform adapter, which owns the virtual controller and the report encoding. Xbox and PlayStation have separate adapters. The UI reads the same state snapshot as the report, including active-button indicators. Unit tests use fake gamepads without ViGEmBus or Windows.
+
+```mermaid
+flowchart LR
+    E[Engine] --> S[ControllerState]
+    E --> O[ControllerOutput protocol]
+    O --> X[XboxOutput]
+    O --> P[PlayStationOutput]
+    X --> V[vgamepad / ViGEmBus]
+    P --> V
+    S --> U[UI snapshot]
+```
+
+The existing mouse algorithm and gameplay mode behavior remain unchanged.

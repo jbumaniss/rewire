@@ -1,10 +1,12 @@
 """Application composition and lifecycle."""
+import logging
 import threading
 
 from .config import load_cfg
 from .controllers import ControllerSession
 from .engine import Engine
 from .input_hooks import input_thread
+from .infrastructure.controllers import create_output
 from .ui import App, apply_console, ask_console
 from .win32 import u32
 
@@ -14,7 +16,13 @@ def main():
     if cfg.get("console") not in ("ps", "xbox") and not ask_console(cfg):
         return
     apply_console(cfg["console"])
-    eng = Engine(cfg)
+    output = create_output(cfg["console"])
+    eng = Engine(cfg, output)
+    if not eng.xbox and cfg["physical_controller"]:
+        try:
+            output.set_rumble_handler(eng.real.set_rumble)
+        except Exception:
+            logging.getLogger(__name__).exception("Physical-controller rumble unavailable")
     controllers = ControllerSession(eng)
     ready = []
     out = threading.Thread(target=eng.loop, daemon=True)
