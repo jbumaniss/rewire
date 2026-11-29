@@ -152,3 +152,8 @@ Aim Assist off. Then set Rewire's aim speed to taste.
 ## License
 
 MIT
+
+
+## Fork development
+
+See [architecture and Xbox foundation](docs/architecture.md) for the window-binding activation model, optional physical-controller settings and tests.

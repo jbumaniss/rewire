@@ -5,7 +5,7 @@ echo.
 echo  Rewire setup
 echo  ------------
 
-where python >nul 2>nul
+py -3.12 --version >nul 2>nul
 if errorlevel 1 (
   echo  Installing Python 3.12 ...
   winget install -e --id Python.Python.3.12 --accept-package-agreements --accept-source-agreements
@@ -27,7 +27,9 @@ winget install -e --id Nefarius.HidHide --accept-package-agreements --accept-sou
 
 :packages
 echo  Installing Python packages ...
-python -m pip install --upgrade --quiet -r requirements.txt
+py -3.12 -m venv .venv
+if errorlevel 1 ( echo  Could not create Python 3.12 virtual environment. & pause & exit /b 1 )
+".venv\Scripts\python.exe" -m pip install --upgrade --quiet -r requirements.txt
 if errorlevel 1 ( echo  pip failed, see above. & pause & exit /b 1 )
 
 echo  Making a desktop shortcut ...
