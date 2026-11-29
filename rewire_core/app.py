@@ -11,7 +11,8 @@ from .engine import Engine
 from .application.input_capture import CaptureSession
 from .infrastructure.windows.input import WindowsInputBackend
 from .infrastructure.controllers import create_output
-from .ui import App, apply_console, ask_console
+from .ui import App
+from .presentation.console_picker import ask_console
 from .detection.service import DetectionService
 from tkinter import messagebox
 
@@ -25,7 +26,6 @@ def main():
             return
         settings = settings.with_console(console)
         repository.save(settings)
-    apply_console(settings.console)
     output = create_output(settings.console)
     eng = Engine(settings, output)
     if not eng.xbox and settings.physical_controller:
