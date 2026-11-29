@@ -72,7 +72,9 @@ impl Session {
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .clone();
-        if status.phase == "Disarmed" && self.control.selecting() {
+        if self.stop.load(Ordering::Acquire) && !matches!(status.phase.as_str(), "Stopped" | "Failed") {
+            status.phase = "Stopping".into();
+        } else if status.phase == "Disarmed" && self.control.selecting() {
             status.phase = "Selecting".into();
         }
         status

@@ -2503,10 +2503,13 @@ dependencies = [
 name = "rewire-desktop"
 version = "0.1.0"
 dependencies = [
+ "getrandom 0.4.3",
  "rewire-core",
  "rewire-runtime",
+ "serde_json",
  "tauri",
  "tauri-build",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

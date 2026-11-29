@@ -1,12 +1,18 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod runtime_control;
+
 use rewire_core::profile::Settings;
+use rewire_runtime::session::Snapshot;
+use runtime_control::RuntimeControl;
+use std::sync::Mutex;
 use rewire_runtime::settings_io;
 use std::path::PathBuf;
 use tauri::{Manager, State};
 
 struct Desktop {
     path: PathBuf,
+    runtime: Mutex<RuntimeControl>,
 }
 
 #[tauri::command]
@@ -31,17 +37,31 @@ fn remove_profile(mut settings: Settings) -> Result<Settings, String> {
     Ok(settings)
 }
 
+#[tauri::command]
+fn runtime_status(state: State<'_, Desktop>) -> Snapshot {
+    state.runtime.lock().unwrap_or_else(|e| e.into_inner()).snapshot()
+}
+
+#[tauri::command]
+fn set_mapper_enabled(state: State<'_, Desktop>, enabled: bool) -> Result<(), String> {
+    state.runtime.lock().unwrap_or_else(|e| e.into_inner()).set_enabled(enabled)
+}
+
+#[tauri::command]
+fn stop_mapper(state: State<'_, Desktop>) -> Result<(), String> {
+    state.runtime.lock().unwrap_or_else(|e| e.into_inner()).stop()
+}
+
 fn main() {
-    // Deliberately unprivileged editor. No driver creation or hook capture
-    // inside the WebView process. Headless sessions consume a saved snapshot.
+    // Unprivileged WebView; the separate native runtime owns input and output.
     tauri::Builder::default()
         .setup(|app| {
             let path = settings_io::default_path()?;
             settings_io::load(&path).map_err(std::io::Error::other)?;
-            app.manage(Desktop { path });
+            app.manage(Desktop { path, runtime: Mutex::new(RuntimeControl::default()) });
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![get_settings, save_settings, copy_profile, remove_profile])
+        .invoke_handler(tauri::generate_handler![get_settings, save_settings, copy_profile, remove_profile, runtime_status, set_mapper_enabled, stop_mapper])
         .run(tauri::generate_context!())
-        .expect("Could not initialize VGT profile editor");
+        .expect("Could not initialize VGT desktop");
 }

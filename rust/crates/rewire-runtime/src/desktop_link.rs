@@ -2,12 +2,24 @@
 //! No arbitrary paths, executable names, or shell commands cross this boundary.
 use crate::{session::Session, settings_io};
 use std::ffi::OsString;
-use std::io::{BufRead, BufReader, Write};
+use std::io::{self, BufRead, BufReader, Read, Write};
 use std::net::{Ipv4Addr, SocketAddr, TcpStream};
 use std::time::Duration;
 
 pub const PROTOCOL: &str = "VGT-DESKTOP/1";
 const IO_TIMEOUT: Duration = Duration::from_secs(3);
+
+/// Bound local IPC messages and reject unterminated input.
+pub fn read_message(reader: &mut impl BufRead, limit: u64) -> io::Result<Option<String>> {
+    let mut line = String::new();
+    if reader.take(limit).read_line(&mut line)? == 0 {
+        return Ok(None);
+    }
+    if !line.ends_with('\n') {
+        return Err(io::Error::new(io::ErrorKind::InvalidData, "Incomplete or oversized IPC message"));
+    }
+    Ok(Some(line.trim_end_matches(['\r', '\n']).to_owned()))
+}
 
 pub fn run(args: impl Iterator<Item = OsString>) -> Result<(), String> {
     let args: Vec<String> = args.map(|arg| arg.into_string().map_err(|_| "Invalid argument".to_owned())).collect::<Result<_, _>>()?;
@@ -26,26 +38,21 @@ pub fn run(args: impl Iterator<Item = OsString>) -> Result<(), String> {
     stream.set_nodelay(true).map_err(|e| e.to_string())?;
     let mut reader = BufReader::new(stream.try_clone().map_err(|e| e.to_string())?);
     writeln!(stream, "{PROTOCOL} {token}").map_err(|e| e.to_string())?;
-    let mut line = String::new();
-    if reader.read_line(&mut line).map_err(|e| e.to_string())? == 0 || line.trim_end() != "start" {
+    if read_message(&mut reader, 128).map_err(|e| e.to_string())?.as_deref() != Some("start") {
         return Err("Desktop handshake refused".into());
     }
     let path = settings_io::default_path().map_err(|e| e.to_string())?;
     let settings = settings_io::load(&path)?;
     let mut session = Session::start_for_desktop(&settings, pid)?;
     loop {
-        line.clear();
-        if reader.read_line(&mut line).map_err(|e| e.to_string())? == 0 {
+        let Some(line) = read_message(&mut reader, 128).map_err(|e| e.to_string())? else {
             break;
-        }
-        match line.trim_end() {
+        };
+        match line.as_str() {
             "status" => {}
             "on" => session.request_activation(true),
             "off" => session.request_activation(false),
-            "stop" => {
-                session.request_stop();
-                break;
-            }
+            "stop" => session.request_stop(),
             _ => return Err("Unknown desktop command".into()),
         }
         serde_json::to_writer(&mut stream, &session.snapshot()).map_err(|e| e.to_string())?;
