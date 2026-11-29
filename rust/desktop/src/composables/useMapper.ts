@@ -41,7 +41,18 @@ export function useMapper() {
     catch (e) { error.value = String(e) }
     finally { busy.value = false }
   }
-  onMounted(poll)
+  async function connect() {
+    busy.value = true
+    error.value = ''
+    try { await api.connect(); await refresh() }
+    catch (e) { error.value = String(e) }
+    finally { busy.value = false }
+  }
+  onMounted(async () => {
+    await refresh()
+    if (!disposed && available.value && snapshot.value.phase === 'Stopped') await connect()
+    if (!disposed) void poll()
+  })
   onUnmounted(() => { disposed = true; clearTimeout(timer) })
-  return { snapshot, error, busy, available, connected, enabled, toggle, stop }
+  return { snapshot, error, busy, available, connected, enabled, toggle, connect, stop }
 }

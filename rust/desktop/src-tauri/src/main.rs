@@ -48,6 +48,11 @@ fn set_mapper_enabled(state: State<'_, Desktop>, enabled: bool) -> Result<(), St
 }
 
 #[tauri::command]
+fn connect_mapper(state: State<'_, Desktop>) -> Result<(), String> {
+    state.runtime.lock().unwrap_or_else(|e| e.into_inner()).connect(false)
+}
+
+#[tauri::command]
 fn stop_mapper(state: State<'_, Desktop>) -> Result<(), String> {
     state.runtime.lock().unwrap_or_else(|e| e.into_inner()).stop()
 }
@@ -61,7 +66,7 @@ fn main() {
             app.manage(Desktop { path, runtime: Mutex::new(RuntimeControl::default()) });
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![get_settings, save_settings, copy_profile, remove_profile, runtime_status, set_mapper_enabled, stop_mapper])
+        .invoke_handler(tauri::generate_handler![get_settings, save_settings, copy_profile, remove_profile, runtime_status, set_mapper_enabled, connect_mapper, stop_mapper])
         .run(tauri::generate_context!())
         .expect("Could not initialize VGT desktop");
 }

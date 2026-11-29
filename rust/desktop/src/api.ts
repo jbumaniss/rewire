@@ -2,6 +2,7 @@ import { invoke } from '@tauri-apps/api/core'
 import type { Settings, Snapshot } from './types'
 
 export const api = {
+  connect: () => invoke<void>('connect_mapper'),
   runtimeStatus: () => invoke<Snapshot>('runtime_status'),
   setEnabled: (enabled: boolean) => invoke<void>('set_mapper_enabled', { enabled }),
   stop: () => invoke<void>('stop_mapper'),

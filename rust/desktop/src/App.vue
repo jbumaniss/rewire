@@ -11,13 +11,13 @@ import AdvancedBindings from './components/AdvancedBindings.vue'
 import RuntimeSettings from './components/RuntimeSettings.vue'
 
 const { settings, active, saved, error: profileError, busy: profileBusy, save, copy, remove } = useProfiles()
-const { snapshot, error: mapperError, busy: mapperBusy, available, connected, enabled, toggle, stop } = useMapper()
+const { snapshot, error: mapperError, busy: mapperBusy, available, connected, enabled, toggle, connect, stop } = useMapper()
 const locked = computed(() => !available.value || connected.value || mapperBusy.value || profileBusy.value)
 </script>
 <template>
   <main>
     <header class="app-header"><div class="section-head"><h1>Virtual Gamepad Translator</h1><span class="muted">Xbox · Keyboard &amp; mouse</span></div>
-      <MapperStatus :snapshot="snapshot" :enabled="enabled" :connected="connected" :busy="mapperBusy || profileBusy || !settings" :available="available" :hotkey="settings?.hotkey ?? 121" :profile-name="active?.name ?? '—'" @toggle="toggle(save)" @stop="stop"/>
+      <MapperStatus :snapshot="snapshot" :enabled="enabled" :connected="connected" :busy="mapperBusy || profileBusy || !settings" :available="available" :hotkey="settings?.hotkey ?? 121" :profile-name="active?.name ?? '—'" @toggle="toggle(save)" @connect="save().then(connect).catch(() => {})" @stop="stop"/>
     </header>
     <p v-if="profileError || mapperError" class="error" role="alert">{{ profileError || mapperError }}</p>
     <template v-if="settings && active">

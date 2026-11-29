@@ -35,7 +35,13 @@ impl RuntimeControl {
 
     pub fn set_enabled(&mut self, enabled: bool) -> Result<(), String> {
         if matches!(self.snapshot().phase.as_str(), "Stopped" | "Failed") {
-            if !enabled { return Ok(()); }
+            return if enabled { self.connect(true) } else { Ok(()) };
+        }
+        self.send(Request::SetEnabled(enabled))
+    }
+
+    pub fn connect(&mut self, enable_when_ready: bool) -> Result<(), String> {
+        if matches!(self.snapshot().phase.as_str(), "Stopped" | "Failed") {
             let path = runtime_path()?;
             let (tx, rx) = mpsc::sync_channel(8);
             let shared = self.shared.clone();
@@ -44,7 +50,7 @@ impl RuntimeControl {
             };
             let worker_shared = shared.clone();
             if let Err(error) = thread::Builder::new().name("vgt-desktop-link".into()).spawn(move || {
-                if let Err(error) = run(path, rx, &worker_shared) {
+                if let Err(error) = run(path, rx, &worker_shared, enable_when_ready) {
                     *worker_shared.lock().unwrap_or_else(|e| e.into_inner()) = Snapshot {
                         phase: "Failed".into(), error: Some(error), ..Snapshot::default()
                     };
@@ -54,9 +60,8 @@ impl RuntimeControl {
                 return Err(error.to_string());
             }
             self.requests = Some(tx);
-            return Ok(());
         }
-        self.send(Request::SetEnabled(enabled))
+        Ok(())
     }
 
     pub fn stop(&self) -> Result<(), String> {
@@ -139,14 +144,13 @@ fn configure(stream: &TcpStream) -> io::Result<()> {
     stream.set_nodelay(true)
 }
 
-fn run(path: PathBuf, requests: mpsc::Receiver<Request>, shared: &Mutex<Snapshot>) -> Result<(), String> {
+fn run(path: PathBuf, requests: mpsc::Receiver<Request>, shared: &Mutex<Snapshot>, mut enable_when_ready: bool) -> Result<(), String> {
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).map_err(|e| e.to_string())?;
     let port = listener.local_addr().map_err(|e| e.to_string())?.port();
     listener.set_nonblocking(true).map_err(|e| e.to_string())?;
     let secret = token()?;
     elevate(&path, &format!("--desktop {port} {secret} {}", std::process::id()))?;
     let deadline = Instant::now() + CONNECT_TIMEOUT;
-    let mut enable_when_ready = true;
     let (mut stream, mut reader) = loop {
         match requests.try_recv() {
             Ok(Request::SetEnabled(enabled)) => enable_when_ready = enabled,
