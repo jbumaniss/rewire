@@ -17,6 +17,7 @@ pub enum ActivationState {
 pub struct Activation {
     own_process_id: u32,
     target: Option<WindowIdentity>,
+    armed: bool,
     hotkey_down: bool,
 }
 
@@ -25,6 +26,7 @@ impl Activation {
         Self {
             own_process_id,
             target: None,
+            armed: false,
             hotkey_down: false,
         }
     }
@@ -35,18 +37,33 @@ impl Activation {
         foreground: Option<WindowIdentity>,
     ) -> ActivationState {
         if hotkey_down && !self.hotkey_down {
-            if self.target.is_some() {
-                self.disarm();
-            } else {
-                self.bind(foreground);
-            }
+            self.toggle(foreground);
         }
         self.hotkey_down = hotkey_down;
-        match self.target {
+        self.state(foreground)
+    }
+
+    pub fn state(&self, foreground: Option<WindowIdentity>) -> ActivationState {
+        match self.target.filter(|_| self.armed) {
             None => ActivationState::Disarmed,
             Some(target) if Some(target) == foreground => ActivationState::Active,
             Some(_) => ActivationState::ArmedAway,
         }
+    }
+
+    pub fn toggle(&mut self, foreground: Option<WindowIdentity>) {
+        if self.armed {
+            self.disarm();
+        } else if self.target.is_some() {
+            self.armed = true;
+        } else {
+            self.bind(foreground);
+        }
+    }
+
+    pub fn arm_selected(&mut self) -> bool {
+        self.armed = self.target.is_some();
+        self.armed
     }
 
     /// Bind an explicitly selected window, using the same validation as the hotkey.
@@ -56,6 +73,7 @@ impl Activation {
                 && window.process_id != 0
                 && window.process_id != self.own_process_id
         });
+        self.armed = self.target.is_some();
     }
 
     pub fn target(&self) -> Option<WindowIdentity> {
@@ -63,11 +81,12 @@ impl Activation {
     }
 
     pub fn disarm(&mut self) {
-        self.target = None;
+        self.armed = false;
     }
 
     pub fn invalidate(&mut self, window: WindowIdentity) {
         if self.target == Some(window) {
+            self.target = None;
             self.disarm();
         }
     }
@@ -102,6 +121,18 @@ mod tests {
             activation.update(true, Some(OTHER)),
             ActivationState::Disarmed
         );
+    }
+
+    #[test]
+    fn hotkey_rearms_remembered_window_from_unrelated_foreground() {
+        let mut activation = Activation::new(99);
+        activation.update(true, Some(GAME));
+        activation.update(false, Some(OTHER));
+        assert_eq!(activation.update(true, Some(OTHER)), ActivationState::Disarmed);
+        activation.update(false, Some(OTHER));
+        assert_eq!(activation.update(true, Some(OTHER)), ActivationState::ArmedAway);
+        assert_eq!(activation.target(), Some(GAME));
+        assert_eq!(activation.state(Some(GAME)), ActivationState::Active);
     }
 
     #[test]

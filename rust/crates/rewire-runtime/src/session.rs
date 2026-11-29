@@ -76,7 +76,7 @@ impl Session {
         } else if status.phase == "Disarmed" && self.control.selecting() {
             status.phase = "Selecting".into();
         }
-        if matches!(status.phase.as_str(), "Active" | "Armed away") {
+        if matches!(status.phase.as_str(), "Active" | "Armed away" | "Disarmed") {
             status.target_window = self.control.target_label();
         }
         status

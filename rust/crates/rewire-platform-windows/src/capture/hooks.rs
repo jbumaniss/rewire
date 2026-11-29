@@ -14,6 +14,11 @@ pub(super) unsafe extern "system" fn keyboard_hook(code: i32, w: WPARAM, l: LPAR
         if (down || up) && event.flags & LLKHF_INJECTED == 0 {
             let swallow = with_context(|ctx| {
                 if event.vkCode == u32::from(ctx.hotkey()) {
+                    // Global low-level hook: handle actual edges, not sampled key state.
+                    // Keep Alt+F-key combinations available to Windows.
+                    if event.flags & LLKHF_ALTDOWN == 0 || up {
+                        ctx.hotkey_event(down);
+                    }
                     return false;
                 }
                 ctx.button(

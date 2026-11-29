@@ -74,7 +74,7 @@ fn run_inner(
             break;
         }
         let (target, bound) = with_context(|ctx| {
-            ctx.refresh(true);
+            ctx.refresh();
             (ctx.target(), ctx.bound_target())
         })
         .unwrap_or_default();
