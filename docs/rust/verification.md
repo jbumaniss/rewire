@@ -1,0 +1,15 @@
+# Verification ledger
+
+Baseline: Python commit 4e384e7982191d5dcfb0954c394b82f7e5083073.
+
+| Gate | Status | Evidence |
+|---|---|---|
+| Branch created | Done | feature/rust-rewrite |
+| Portable Rust foundation | Implemented, unverified | Unit tests in rewire-core; CI workflow configured |
+| Cargo fmt / Clippy / test | Pending | Rust toolchain unavailable in author environment |
+| Native Xbox probe | Pending | No Windows hardware test yet |
+| Raw Input and focus | Pending | No native adapter yet |
+| Performance comparison | Pending | No measurements |
+| Tauri/Vue UI and installer | Planned | Not scaffolded |
+
+No claim of working Rust Remote Play functionality is made at this stage.

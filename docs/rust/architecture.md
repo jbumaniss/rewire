@@ -1,0 +1,83 @@
+# Rewire native rewrite — architecture
+
+Status: proposed architecture; only the portable controller and activation foundation is implemented. Python reference: commit `4e384e7982191d5dcfb0954c394b82f7e5083073`. The rewrite must not silently change saved profiles or claim Remote Play compatibility before Windows tests.
+
+## Scope
+
+Windows x64 first. Xbox Remote Play is the initial compatibility gate; DualShock 4 is the next backend. A controller mapper cannot exceed the game's own camera turn-rate limit or eliminate network/display latency. No custom kernel driver, automatic gameplay actions, cloud service, or mandatory Python runtime. Preserve the original license and attribution.
+
+## Components
+
+```mermaid
+flowchart TD
+    UI["Vue + TypeScript (planned)"] <-->|"Tauri commands and snapshots"| APP["Application facade"]
+    APP --> CORE["Portable runtime core"]
+    WIN["Windows input and focus adapter"] --> CORE
+    CORE --> PROFILE["Profile and mapping rules"]
+    CORE --> AIM["Calibrated mouse translation"]
+    CORE --> STATE["Controller report"]
+    STATE --> PORT["Controller output port"]
+    PORT --> XB["ViGEm Xbox adapter"]
+    PORT --> PS["ViGEm DS4 adapter"]
+    XB --> BUS["External ViGEmBus driver"]
+    PS --> BUS
+    BUS --> RP["Remote Play"]
+    CAP["Optional window capture"] --> DET["Game-specific detector"]
+    DET --> CORE
+    CORE --> SNAP["Runtime snapshot"]
+    SNAP --> APP
+```
+
+```mermaid
+sequenceDiagram
+    participant K as Keyboard/mouse
+    participant W as Native input worker
+    participant R as Runtime worker
+    participant V as Virtual controller
+    participant U as Desktop UI
+    K->>W: Timestamped input
+    W->>R: Ordered edges / relative counts
+    R->>R: Focus check, mapping, translation
+    R->>V: Controller report
+    R-->>U: Throttled state snapshot
+    Note over W,R: Queue overflow or focus loss invalidates input generation
+    R->>V: Neutral report
+    Note over U,V: UI never sends high-rate input events
+```
+
+## Workspace
+
+- `rust/crates/rewire-core`: portable domain types, state machines, profiles, mapper, translation and deterministic tests.
+- Planned `rewire-platform-windows`: native event loop, Windows raw input, foreground and cursor lifecycle, controller backend.
+- Planned `rewire-runtime`: orchestration, configuration repository, metrics, bounded queues and shutdown.
+- Planned `rewire-desktop`: Tauri composition root and Vue frontend. No platform types in UI DTOs.
+- Planned `rewire-probe`: headless hardware and latency validation CLI.
+
+Only create additional crates when their functionality is implemented. No empty abstraction layers. The portable crate must not depend on Tauri, Win32, a hardware driver or an async runtime.
+
+## Decisions
+
+1. Rust stable, Cargo workspace, edition 2024. Windows MSVC x64 release target. Keep lockfile under version control.
+2. Prefer official `windows` / `windows-sys` bindings to hand-written FFI. Use Raw Input for relative mouse counts and low-level hooks only when suppression is required. Hook callbacks must not do disk I/O, UI work or block on a contended runtime lock. Buffered reads are a benchmark candidate, not an unverified requirement. See [Microsoft Raw Input](https://learn.microsoft.com/en-us/windows/win32/inputdev/using-raw-input) and [hook timeout](https://learn.microsoft.com/en-us/windows/win32/winmsg/lowlevelkeyboardproc).
+3. Evaluate `vigem-rust` against `vigem-client` and the already working ViGEmBus. Choose based on Windows compile, virtual device visibility, report encoding, teardown and licenses. [vigem-rust](https://docs.rs/vigem-rust/), [vigem-client](https://docs.rs/vigem-client/). ViGEmBus retirement remains an external risk. No new driver.
+4. Prefer Tauri 2 + Vue 3 + TypeScript after headless validation. [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) require Windows build tools and WebView2. WebView is optional for the core; benchmark resident memory before choosing final GUI.
+5. Prefer Serde for versioned profile encoding, tracing for diagnostics, standard synchronization first, proptest and Criterion for dev tests and benchmarks. Evaluate dependencies before adding them. No arbitrary optimization claim.
+6. Optional capture: evaluate Windows Graphics Capture via windows-capture. Only after compatibility and false-positive testing. Detection must never override or prevent manual mode changes.
+7. Preserve physical-controller forwarding as a later opt-in feature. No HidHide global changes until ownership/rollback has been proved.
+
+## Runtime invariants
+
+- A hotkey binds a specific HWND/PID; another foreground window cannot activate it.
+- Input ownership survives focus changes, but active controller input is cleared on deactivation.
+- Ordered button edges must not be silently lost; overflow or worker failure disarms and neutralizes rather than replaying stale input.
+- No platform pointer or native handle crosses the portable boundary except opaque numeric window identity. Target window destruction must invalidate activation.
+- Floating-point normalized controller reports are encoded only at the platform edge.
+- The output worker exclusively owns its controller; shutdown and restart require acknowledged release. External driver failure may prevent a neutral report, so failure is surfaced and target disposal attempted.
+- Native callbacks and UI never wait on slow capture, logging or persistence.
+- Game-specific labels, mappings, steering and camera calibration live in profiles; no game constants in scheduler.
+- No input capture until startup completes. No global input suppression while disarmed beyond ownership of already captured press/release pairs.
+- All unsafe Windows calls belong to documented platform adapter blocks. Driver or thread lifetime is tested on Windows, not inferred from Rust ownership.
+
+## Verification
+
+Portable unit tests run on Linux and Windows. Windows hardware smoke tests and manual Remote Play checks are separately recorded. Performance claims require before/after evidence on the same PC and mouse, including polling rate, DPI, controller-report timing, lost edges, CPU, and in-game camera response. Rust changes neither the console's camera model nor streaming latency.
