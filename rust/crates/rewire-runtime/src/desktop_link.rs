@@ -1,0 +1,58 @@
+//! Elevated runtime endpoint. Only a fixed set of session commands is accepted.
+//! No arbitrary paths, executable names, or shell commands cross this boundary.
+use crate::{session::Session, settings_io};
+use std::ffi::OsString;
+use std::io::{BufRead, BufReader, Write};
+use std::net::{Ipv4Addr, SocketAddr, TcpStream};
+use std::time::Duration;
+
+pub const PROTOCOL: &str = "VGT-DESKTOP/1";
+const IO_TIMEOUT: Duration = Duration::from_secs(3);
+
+pub fn run(args: impl Iterator<Item = OsString>) -> Result<(), String> {
+    let args: Vec<String> = args.map(|arg| arg.into_string().map_err(|_| "Invalid argument".to_owned())).collect::<Result<_, _>>()?;
+    let [port, token, pid] = args.as_slice() else {
+        return Err("Invalid desktop launch arguments".into());
+    };
+    let port: u16 = port.parse().map_err(|_| "Invalid desktop port")?;
+    let pid: u32 = pid.parse().map_err(|_| "Invalid desktop PID")?;
+    if pid == 0 || token.len() != 64 || !token.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err("Invalid desktop launch identity".into());
+    }
+    let addr = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
+    let mut stream = TcpStream::connect_timeout(&addr, IO_TIMEOUT).map_err(|e| e.to_string())?;
+    stream.set_read_timeout(Some(IO_TIMEOUT)).map_err(|e| e.to_string())?;
+    stream.set_write_timeout(Some(IO_TIMEOUT)).map_err(|e| e.to_string())?;
+    stream.set_nodelay(true).map_err(|e| e.to_string())?;
+    let mut reader = BufReader::new(stream.try_clone().map_err(|e| e.to_string())?);
+    writeln!(stream, "{PROTOCOL} {token}").map_err(|e| e.to_string())?;
+    let mut line = String::new();
+    if reader.read_line(&mut line).map_err(|e| e.to_string())? == 0 || line.trim_end() != "start" {
+        return Err("Desktop handshake refused".into());
+    }
+    let path = settings_io::default_path().map_err(|e| e.to_string())?;
+    let settings = settings_io::load(&path)?;
+    let mut session = Session::start_for_desktop(&settings, pid)?;
+    loop {
+        line.clear();
+        if reader.read_line(&mut line).map_err(|e| e.to_string())? == 0 {
+            break;
+        }
+        match line.trim_end() {
+            "status" => {}
+            "on" => session.request_activation(true),
+            "off" => session.request_activation(false),
+            "stop" => {
+                session.request_stop();
+                break;
+            }
+            _ => return Err("Unknown desktop command".into()),
+        }
+        serde_json::to_writer(&mut stream, &session.snapshot()).map_err(|e| e.to_string())?;
+        writeln!(stream).map_err(|e| e.to_string())?;
+        if session.is_finished() {
+            break;
+        }
+    }
+    session.join()
+}

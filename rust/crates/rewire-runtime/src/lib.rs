@@ -2,6 +2,8 @@
 #![forbid(unsafe_code)]
 #[cfg(windows)]
 pub mod session;
+#[cfg(windows)]
+pub mod desktop_link;
 pub mod settings_io;
 
 #[cfg(windows)]

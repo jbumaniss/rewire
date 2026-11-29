@@ -13,18 +13,25 @@ use std::time::{Duration, Instant};
 
 pub struct Session {
     stop: Arc<AtomicBool>,
+    control: Arc<capture::ActivationControl>,
     snapshot: Arc<Mutex<Snapshot>>,
     worker: Option<JoinHandle<()>>,
 }
 
 impl Session {
     pub fn start(settings: &Settings) -> Result<Self, String> {
+        Self::start_for_desktop(settings, 0)
+    }
+
+    pub fn start_for_desktop(settings: &Settings, desktop_pid: u32) -> Result<Self, String> {
         settings.validate().map_err(str::to_owned)?;
         let profile = settings.active().ok_or("No active profile")?.clone();
         let (hotkey, hz) = (settings.hotkey, settings.report_hz);
         let stop = Arc::new(AtomicBool::new(false));
+        let control = Arc::new(capture::ActivationControl::new(desktop_pid));
+        let thread_control = control.clone();
         let snapshot = Arc::new(Mutex::new(Snapshot {
-            phase: "Starting",
+            phase: "Starting".into(),
             ..Default::default()
         }));
         let thread_stop = stop.clone();
@@ -33,7 +40,7 @@ impl Session {
             .name("vgt-output".into())
             .spawn(move || {
                 let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                    run(profile, hotkey, hz, thread_stop, &thread_snapshot)
+                    run(profile, hotkey, hz, thread_stop, &thread_snapshot, thread_control)
                 }))
                 .unwrap_or_else(|_| Err("Runtime worker panicked".into()));
                 let mut status = thread_snapshot.lock().unwrap_or_else(|e| e.into_inner());
@@ -43,7 +50,7 @@ impl Session {
                     status.worst_input_to_report_ms,
                 );
                 *status = Snapshot {
-                    phase: if result.is_ok() { "Stopped" } else { "Failed" },
+                    phase: if result.is_ok() { "Stopped" } else { "Failed" }.into(),
                     error: result.err(),
                     input_events: totals.0,
                     changed_reports: totals.1,
@@ -54,16 +61,25 @@ impl Session {
             .map_err(|e| e.to_string())?;
         Ok(Self {
             stop,
+            control,
             snapshot,
             worker: Some(worker),
         })
     }
 
     pub fn snapshot(&self) -> Snapshot {
-        self.snapshot
+        let mut status = self.snapshot
             .lock()
             .unwrap_or_else(|e| e.into_inner())
-            .clone()
+            .clone();
+        if status.phase == "Disarmed" && self.control.selecting() {
+            status.phase = "Selecting".into();
+        }
+        status
+    }
+
+    pub fn request_activation(&self, enabled: bool) {
+        self.control.request(enabled);
     }
 
     pub fn request_stop(&self) {
@@ -123,6 +139,7 @@ fn run(
     hz: u16,
     stop: Arc<AtomicBool>,
     shared: &Mutex<Snapshot>,
+    control: Arc<capture::ActivationControl>,
 ) -> Result<(), String> {
     let output = XboxOutput::connect().map_err(|e| e.to_string())?;
     let lease = output.capture_lease();
@@ -144,6 +161,7 @@ fn run(
                 capture_stop,
                 capture_failed,
                 ready_tx,
+                control,
             );
         })
         .map_err(|e| e.to_string())?;

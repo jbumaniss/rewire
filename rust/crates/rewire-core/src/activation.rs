@@ -38,11 +38,7 @@ impl Activation {
             if self.target.is_some() {
                 self.disarm();
             } else {
-                self.target = foreground.filter(|window| {
-                    window.handle != 0
-                        && window.process_id != 0
-                        && window.process_id != self.own_process_id
-                });
+                self.bind(foreground);
             }
         }
         self.hotkey_down = hotkey_down;
@@ -51,6 +47,15 @@ impl Activation {
             Some(target) if Some(target) == foreground => ActivationState::Active,
             Some(_) => ActivationState::ArmedAway,
         }
+    }
+
+    /// Bind an explicitly selected window, using the same validation as the hotkey.
+    pub fn bind(&mut self, foreground: Option<WindowIdentity>) {
+        self.target = foreground.filter(|window| {
+            window.handle != 0
+                && window.process_id != 0
+                && window.process_id != self.own_process_id
+        });
     }
 
     pub fn target(&self) -> Option<WindowIdentity> {
@@ -108,6 +113,18 @@ mod tests {
         );
         activation.update(false, None);
         assert_eq!(activation.update(true, None), ActivationState::Disarmed);
+    }
+
+    #[test]
+    fn manual_binding_and_hotkey_share_the_same_target() {
+        let mut activation = Activation::new(99);
+        activation.bind(Some(GAME));
+        assert_eq!(activation.update(false, Some(OTHER)), ActivationState::ArmedAway);
+        assert_eq!(activation.update(false, Some(GAME)), ActivationState::Active);
+        assert_eq!(activation.update(true, Some(GAME)), ActivationState::Disarmed);
+        activation.bind(Some(GAME));
+        activation.disarm();
+        assert_eq!(activation.update(false, Some(GAME)), ActivationState::Disarmed);
     }
 
     #[test]

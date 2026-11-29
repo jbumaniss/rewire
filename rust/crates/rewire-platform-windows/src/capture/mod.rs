@@ -1,10 +1,12 @@
 //! Native capture composition and message loop.
+mod activation_control;
 mod context;
 mod hooks;
 mod raw_mouse;
 mod resources;
 mod window;
 
+pub use activation_control::ActivationControl;
 use context::with_context;
 use raw_mouse::raw_motion;
 use resources::Resources;
@@ -39,8 +41,9 @@ pub fn run(
     stopping: Arc<AtomicBool>,
     failed: Arc<AtomicBool>,
     ready: SyncSender<Result<(), String>>,
+    control: Arc<ActivationControl>,
 ) {
-    let result = run_inner(profile, hotkey, sender, stopping, failed.clone(), &ready);
+    let result = run_inner(profile, hotkey, sender, stopping, failed.clone(), &ready, control);
     if let Err(error) = result {
         let _ = ready.try_send(Err(error.to_string()));
         failed.store(true, Ordering::Release);
@@ -54,9 +57,10 @@ fn run_inner(
     stopping: Arc<AtomicBool>,
     failed: Arc<AtomicBool>,
     ready: &SyncSender<Result<(), String>>,
+    control: Arc<ActivationControl>,
 ) -> io::Result<()> {
     let mut resources = Resources::new();
-    context::install(profile, hotkey, sender, stopping.clone(), failed.clone());
+    context::install(profile, hotkey, sender, stopping.clone(), failed.clone(), control);
     resources.register()?;
     let mut cursor = CursorLock::default();
     ready

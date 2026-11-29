@@ -17,7 +17,11 @@ fn main() -> std::process::ExitCode {
 fn run() -> Result<(), String> {
     use rewire_runtime::{session::Session, settings_io};
     use std::path::PathBuf;
-    let mut args = std::env::args_os().skip(1);
+    let mut args = std::env::args_os().skip(1).peekable();
+    if args.peek().is_some_and(|arg| arg == "--desktop") {
+        args.next();
+        return rewire_runtime::desktop_link::run(args);
+    }
     let path = match args.next() {
         Some(path) => PathBuf::from(path),
         None => settings_io::default_path().map_err(|e| e.to_string())?,
