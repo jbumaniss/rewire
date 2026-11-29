@@ -8,6 +8,7 @@ import KeyboardMap from './components/KeyboardMap.vue'
 import ControllerPreview from './components/ControllerPreview.vue'
 import MouseCalibration from './components/MouseCalibration.vue'
 import AdvancedBindings from './components/AdvancedBindings.vue'
+import RuntimeSettings from './components/RuntimeSettings.vue'
 
 const { settings, active, saved, error: profileError, busy: profileBusy, save, copy, remove } = useProfiles()
 const { snapshot, error: mapperError, busy: mapperBusy, available, connected, enabled, toggle, stop } = useMapper()
@@ -26,8 +27,8 @@ const locked = computed(() => !available.value || connected.value || mapperBusy.
         <ControllerPreview :snapshot="snapshot" :profile="active"/>
         <MouseCalibration :aim="active.aim" :disabled="locked"/>
       </div>
-      <details class="panel"><summary>Runtime settings</summary><fieldset :disabled="locked"><label>Report frequency<select v-model.number="settings.report_hz"><option v-for="n in [125,250,500,1000]" :key="n" :value="n">{{ n }} Hz</option></select></label></fieldset></details>
-      <AdvancedBindings :key="'advanced-'+active.id" :profile="active" :disabled="locked"/>
+      <RuntimeSettings :settings="settings" :disabled="locked"/>
+      <AdvancedBindings :key="'advanced-'+active.id" :profile="active" :hotkey="settings.hotkey" :disabled="locked"/>
     </template>
   </main>
 </template>

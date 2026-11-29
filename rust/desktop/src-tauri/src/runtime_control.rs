@@ -107,15 +107,23 @@ fn elevate(path: &std::path::Path, args: &str) -> Result<(), String> {
     use std::os::windows::ffi::OsStrExt;
     use std::ptr::null;
     use std::ptr::null_mut;
+    use windows_sys::Win32::System::Com::{CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE};
     use windows_sys::Win32::UI::Shell::ShellExecuteW;
+    use windows_sys::Win32::UI::WindowsAndMessaging::SW_HIDE;
     let verb: Vec<u16> = "runas".encode_utf16().chain(Some(0)).collect();
     let file: Vec<u16> = path.as_os_str().encode_wide().chain(Some(0)).collect();
     let params: Vec<u16> = args.encode_utf16().chain(Some(0)).collect();
-    // SAFETY: all pointers are null or NUL-terminated strings alive for the call.
-    // SW_HIDE (0): the headless runtime is controlled only by its desktop link.
+    // SAFETY: this dedicated worker initializes its own COM apartment.
+    // All ShellExecute pointers are null or NUL-terminated strings alive for the call.
     let result = unsafe {
-        ShellExecuteW(null_mut(), verb.as_ptr(), file.as_ptr(), params.as_ptr(), null(), 0)
-    } as isize;
+        let hr = CoInitializeEx(null(), (COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE) as u32);
+        if hr < 0 {
+            return Err(format!("COM initialization failed: 0x{:08x}", hr as u32));
+        }
+        let handle = ShellExecuteW(null_mut(), verb.as_ptr(), file.as_ptr(), params.as_ptr(), null(), SW_HIDE);
+        CoUninitialize();
+        handle as isize
+    };
     if result <= 32 {
         return Err(format!("Could not start the elevated mapper (Windows shell code {result})."));
     }

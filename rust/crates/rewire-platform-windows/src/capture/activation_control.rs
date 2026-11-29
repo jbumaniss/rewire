@@ -33,3 +33,19 @@ impl ActivationControl {
         self.selecting.store(selecting, Ordering::Release);
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn latest_manual_request_wins_and_is_consumed_once() {
+        let control = ActivationControl::new(42);
+        control.request(true);
+        control.request(false);
+        assert_eq!(control.take(), Some(false));
+        assert_eq!(control.take(), None);
+        control.request(true);
+        assert_eq!(control.take(), Some(true));
+    }
+}

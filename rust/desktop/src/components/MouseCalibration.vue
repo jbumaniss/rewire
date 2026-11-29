@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import type { Aim } from '../types'
 const props = defineProps<{ aim: Aim; disabled: boolean }>()
+const numeric = (value: number) => typeof value === 'number' && Number.isFinite(value) ? value.toFixed(2) : '—'
 const speed = computed({
   get: () => Math.log2(12000 / props.aim.full_scale_cps),
   set: value => { props.aim.full_scale_cps = Math.max(100,Math.min(100000,Math.round(12000 / Math.pow(2,value)))) },
@@ -21,8 +22,8 @@ const fields: { key: Exclude<keyof Aim,'invert_y'>; label: string; min: number; 
     <h2>Mouse sensitivity</h2>
     <fieldset :disabled="disabled">
       <label>Mouse speed <b>{{ (12000 / aim.full_scale_cps).toFixed(2) }}×</b><input v-model.number="speed" type="range" :min="Math.log2(0.12)" :max="Math.log2(120)" step="0.05"></label>
-      <label>Small-movement compensation <b>{{ aim.deadzone.toFixed(2) }}</b><input v-model.number="aim.deadzone" type="range" min="0" max="0.9" step="0.01"></label>
-      <label>Response curve <b>{{ aim.curve.toFixed(2) }}</b><input v-model.number="aim.curve" type="range" min="0.2" max="5" step="0.05"></label>
+      <label>Small-movement compensation <b>{{ numeric(aim.deadzone) }}</b><input v-model.number="aim.deadzone" type="range" min="0" max="0.9" step="0.01"></label>
+      <label>Response curve <b>{{ numeric(aim.curve) }}</b><input v-model.number="aim.curve" type="range" min="0.2" max="5" step="0.05"></label>
       <label class="check"><input v-model="aim.invert_y" type="checkbox"> Invert vertical axis</label>
       <details><summary>Advanced calibration</summary><div class="settings-grid">
         <label v-for="field in fields" :key="field.key">{{ field.label }}<input v-model.number="aim[field.key]" type="number" :min="field.min" :max="field.max" :step="field.step"></label>

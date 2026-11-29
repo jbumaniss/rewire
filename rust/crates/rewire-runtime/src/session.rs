@@ -50,7 +50,7 @@ impl Session {
                     status.worst_input_to_report_ms,
                 );
                 *status = Snapshot {
-                    phase: if result.is_ok() { "Stopped" } else { "Failed" }.into(),
+                    phase: (if result.is_ok() { "Stopped" } else { "Failed" }).into(),
                     error: result.err(),
                     input_events: totals.0,
                     changed_reports: totals.1,

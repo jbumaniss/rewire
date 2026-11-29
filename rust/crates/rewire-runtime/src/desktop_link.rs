@@ -1,6 +1,6 @@
 //! Elevated runtime endpoint. Only a fixed set of session commands is accepted.
 //! No arbitrary paths, executable names, or shell commands cross this boundary.
-use crate::{session::Session, settings_io};
+use crate::{session::{Session, Snapshot}, settings_io};
 use std::ffi::OsString;
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::net::{Ipv4Addr, SocketAddr, TcpStream};
@@ -41,9 +41,23 @@ pub fn run(args: impl Iterator<Item = OsString>) -> Result<(), String> {
     if read_message(&mut reader, 128).map_err(|e| e.to_string())?.as_deref() != Some("start") {
         return Err("Desktop handshake refused".into());
     }
-    let path = settings_io::default_path().map_err(|e| e.to_string())?;
-    let settings = settings_io::load(&path)?;
-    let mut session = Session::start_for_desktop(&settings, pid)?;
+    let start = (|| {
+        let path = settings_io::default_path().map_err(|e| e.to_string())?;
+        let settings = settings_io::load(&path)?;
+        Session::start_for_desktop(&settings, pid)
+    })();
+    let mut session = match start {
+        Ok(session) => session,
+        Err(error) => {
+            // Consume the first request before sending its terminal response.
+            if read_message(&mut reader, 128).map_err(|e| e.to_string())?.is_some() {
+                write_snapshot(&mut stream, &Snapshot {
+                    phase: "Failed".into(), error: Some(error.clone()), ..Snapshot::default()
+                })?;
+            }
+            return Err(error);
+        }
+    };
     loop {
         let Some(line) = read_message(&mut reader, 128).map_err(|e| e.to_string())? else {
             break;
@@ -55,11 +69,33 @@ pub fn run(args: impl Iterator<Item = OsString>) -> Result<(), String> {
             "stop" => session.request_stop(),
             _ => return Err("Unknown desktop command".into()),
         }
-        serde_json::to_writer(&mut stream, &session.snapshot()).map_err(|e| e.to_string())?;
-        writeln!(stream).map_err(|e| e.to_string())?;
-        if session.is_finished() {
+        let status = session.snapshot();
+        write_snapshot(&mut stream, &status)?;
+        if matches!(status.phase.as_str(), "Stopped" | "Failed") {
             break;
         }
     }
     session.join()
+}
+
+fn write_snapshot(stream: &mut TcpStream, status: &Snapshot) -> Result<(), String> {
+    serde_json::to_writer(&mut *stream, status).map_err(|e| e.to_string())?;
+    writeln!(stream).map_err(|e| e.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn messages_are_bounded_and_leave_the_following_line_intact() {
+        let mut input = &b"on\r\noff\n"[..];
+        assert_eq!(read_message(&mut input, 8).unwrap().as_deref(), Some("on"));
+        assert_eq!(read_message(&mut input, 8).unwrap().as_deref(), Some("off"));
+        assert_eq!(read_message(&mut input, 8).unwrap(), None);
+        let mut oversized = &b"unbounded command\n"[..];
+        assert!(read_message(&mut oversized, 8).is_err());
+        let mut truncated = &b"on"[..];
+        assert!(read_message(&mut truncated, 8).is_err());
+    }
 }

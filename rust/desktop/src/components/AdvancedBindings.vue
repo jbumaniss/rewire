@@ -1,59 +1,42 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { buttons, labels } from '../types'
-import type { Binding, Button, Control, Profile } from '../types'
+import type { Binding, Profile } from '../types'
+import { controlValue, inputLabel, keyboardCode, reservedInput, targets } from '../bindings'
 
-const props = defineProps<{ profile: Profile; disabled: boolean }>()
+const props = defineProps<{ profile: Profile; disabled: boolean; hotkey: number }>()
 const captureIndex = ref<number | null>(null)
-const axisControls = ['LeftUp', 'LeftDown', 'LeftLeft', 'LeftRight', 'LeftTrigger', 'RightTrigger'] as const
-const targetOptions = [
-  ...buttons.map(b => ({ value: 'Button:' + b, label: labels[b] })),
-  ...axisControls.map(c => ({ value: c, label: c.replace(/([a-z])([A-Z])/g, '$1 $2') })),
-]
 function setControl(binding: Binding, event: Event) {
   const value = (event.target as HTMLSelectElement).value
-  binding.control = value.startsWith('Button:')
-    ? { kind: 'Button', control: value.slice(7) as Button }
-    : { kind: value } as Control
-}
-function controlValue(binding: Binding) {
-  return binding.control.kind === 'Button' ? 'Button:' + binding.control.control : binding.control.kind
+  const target = targets.find(t => controlValue(t.control) === value)
+  if (target) binding.control = { ...target.control }
 }
 function captureKey(event: KeyboardEvent, binding: Binding) {
   event.preventDefault()
   event.stopPropagation()
-  const special: Record<string, number> = { Space: 32, Enter: 13, Escape: 27, Tab: 9, Backspace: 8, ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40, ShiftLeft: 160, ShiftRight: 161, ControlLeft: 162, ControlRight: 163 }
-  let code = special[event.code]
-  if (/^[a-z0-9]$/i.test(event.key)) code = event.key.toUpperCase().charCodeAt(0)
-  if (/^F([1-9]|1[0-9]|2[0-4])$/.test(event.key)) code = 111 + Number(event.key.slice(1))
-  if (code) { binding.input = { kind: 'Key', code }; captureIndex.value = null }
-}
-function keyLabel(binding: Binding) {
-  const { kind, code } = binding.input
-  if (kind === 'Mouse') return ['','Left click','Right click','Middle click','Side 1','Side 2'][code] ?? 'Mouse'
-  if ((code >= 65 && code <= 90) || (code >= 48 && code <= 57)) return String.fromCharCode(code)
-  if (code >= 112 && code <= 135) return 'F' + (code - 111)
-  return ({ 32:'Space', 27:'Esc', 9:'Tab', 160:'L Shift', 161:'R Shift', 162:'L Ctrl', 163:'R Ctrl', 37:'Left', 38:'Up', 39:'Right', 40:'Down' } as Record<number,string>)[code] ?? 'VK ' + code
+  const code = keyboardCode(event)
+  if (code && !reservedInput({kind:'Key',code}, props.hotkey)) {
+    binding.input = {kind:'Key',code}
+    captureIndex.value = null
+  }
 }
 function add() {
-  props.profile.bindings.push({ input: { kind: 'Key', code: 32 }, control: { kind: 'Button', control: 'South' } })
+  props.profile.bindings.push({ input: { kind:'Key',code:32 }, control: {kind:'Button',control:'South'} })
 }
 </script>
-
 <template>
   <details class="panel">
     <summary>Advanced bindings</summary>
     <fieldset :disabled="disabled">
       <div class="section-head"><h3>All bindings</h3><button @click="add">Add binding</button></div>
-    <div v-for="(binding, i) in profile.bindings" :key="i" class="binding">
-      <select v-model="binding.input.kind" @change="binding.input.code = binding.input.kind === 'Mouse' ? 1 : 32"><option>Key</option><option>Mouse</option></select>
-      <input v-if="binding.input.kind === 'Key'" v-model.number="binding.input.code" type="number" min="1" max="254" aria-label="Windows virtual-key code">
-      <select v-else v-model.number="binding.input.code"><option v-for="n in 5" :key="n" :value="n">{{ ['Left','Right','Middle','Side 1','Side 2'][n-1] }}</option></select>
-      <button v-if="binding.input.kind === 'Key'" @click="captureIndex = i" @keydown="captureIndex === i && captureKey($event, binding)" @blur="captureIndex = null">{{ captureIndex === i ? 'Press key…' : keyLabel(binding) }}</button>
-      <span v-else>{{ keyLabel(binding) }}</span>
-      <select :value="controlValue(binding)" @change="setControl(binding, $event)"><option v-for="target in targetOptions" :key="target.value" :value="target.value">{{ target.label }}</option></select>
-      <button @click="profile.bindings.splice(i, 1)" aria-label="Remove binding">×</button>
-    </div>
+      <div v-for="(binding,i) in profile.bindings" :key="i" class="binding">
+        <select v-model="binding.input.kind" @change="binding.input.code = binding.input.kind === 'Mouse' ? 1 : 32"><option>Key</option><option>Mouse</option></select>
+        <input v-if="binding.input.kind === 'Key'" v-model.number="binding.input.code" type="number" min="8" max="254" aria-label="Windows virtual-key code">
+        <select v-else v-model.number="binding.input.code"><option v-for="n in 5" :key="n" :value="n">{{ inputLabel({kind:'Mouse',code:n}) }}</option></select>
+        <button v-if="binding.input.kind === 'Key'" @click="captureIndex = i" @keydown="captureIndex === i && captureKey($event,binding)" @blur="captureIndex = null">{{ captureIndex === i ? 'Press key…' : inputLabel(binding.input) }}</button>
+        <span v-else>{{ inputLabel(binding.input) }}</span>
+        <select :value="controlValue(binding.control)" @change="setControl(binding,$event)"><option v-for="target in targets" :key="controlValue(target.control)" :value="controlValue(target.control)">{{ target.label }}</option></select>
+        <button @click="profile.bindings.splice(i,1)" aria-label="Remove binding">×</button>
+      </div>
     </fieldset>
   </details>
 </template>
