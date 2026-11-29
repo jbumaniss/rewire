@@ -1,7 +1,10 @@
 import { invoke } from '@tauri-apps/api/core'
-import type { Settings } from './types'
+import type { Settings, Snapshot } from './types'
 
 export const api = {
+  runtimeStatus: () => invoke<Snapshot>('runtime_status'),
+  setEnabled: (enabled: boolean) => invoke<void>('set_mapper_enabled', { enabled }),
+  stop: () => invoke<void>('stop_mapper'),
   settings: () => invoke<Settings>('get_settings'),
   save: (settings: Settings) => invoke<void>('save_settings', { settings }),
   copyProfile: (settings: Settings, blank: boolean) => invoke<Settings>('copy_profile', { settings, blank }),

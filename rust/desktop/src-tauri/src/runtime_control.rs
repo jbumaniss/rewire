@@ -82,7 +82,10 @@ fn runtime_path() -> Result<PathBuf, String> {
     } else {
         sibling
     };
-    let path = path.canonicalize().map_err(|_| format!("Native mapper missing: {}. Build the Rust runtime first.", path.display()))?;
+    if !path.is_file() {
+        return Err(format!("Native mapper missing: {}. Build the Rust runtime first.", path.display()));
+    }
+    let path = std::path::absolute(path).map_err(|e| e.to_string())?;
     if !path.with_file_name("vgt-hidmaestro.exe").is_file() {
         return Err("HIDMaestro bridge missing beside the mapper. Build it first.".into());
     }
@@ -171,8 +174,10 @@ fn run(path: PathBuf, requests: mpsc::Receiver<Request>, shared: &Mutex<Snapshot
                 command = "stop";
             }
             Ok(Request::SetEnabled(enabled)) if !stopping => {
-                if ready { command = if enabled { "on" } else { "off" }; }
-                else { enable_when_ready = enabled; }
+                if ready {
+                    command = if enabled { "on" } else { "off" };
+                    enable_when_ready = false;
+                } else { enable_when_ready = enabled; }
             }
             Ok(Request::SetEnabled(_)) | Err(mpsc::RecvTimeoutError::Timeout) => {}
             Err(mpsc::RecvTimeoutError::Disconnected) => return Ok(()),

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { buttons, labels } from '../types'
-import type { Aim, Binding, Button, Control, Profile } from '../types'
+import type { Binding, Button, Control, Profile } from '../types'
 
 const props = defineProps<{ profile: Profile; disabled: boolean }>()
 const captureIndex = ref<number | null>(null)
@@ -9,15 +9,6 @@ const axisControls = ['LeftUp', 'LeftDown', 'LeftLeft', 'LeftRight', 'LeftTrigge
 const targetOptions = [
   ...buttons.map(b => ({ value: 'Button:' + b, label: labels[b] })),
   ...axisControls.map(c => ({ value: c, label: c.replace(/([a-z])([A-Z])/g, '$1 $2') })),
-]
-const aimFields: { key: Exclude<keyof Aim, 'invert_y'>; label: string; step: number }[] = [
-  { key: 'horizontal', label: 'Horizontal sensitivity', step: 0.1 },
-  { key: 'vertical', label: 'Vertical sensitivity', step: 0.1 },
-  { key: 'full_scale_cps', label: 'Full-scale counts/sec', step: 100 },
-  { key: 'deadzone', label: 'Deadzone compensation (0–0.9)', step: 0.01 },
-  { key: 'curve', label: 'Response curve', step: 0.05 },
-  { key: 'smoothing_ms', label: 'Smoothing (ms)', step: 0.5 },
-  { key: 'window_ms', label: 'Mouse sample window / idle release (ms)', step: 1 },
 ]
 function setControl(binding: Binding, event: Event) {
   const value = (event.target as HTMLSelectElement).value
@@ -50,16 +41,10 @@ function add() {
 </script>
 
 <template>
-  <fieldset :disabled="disabled">
-    <legend>Profile</legend>
-    <label>Name <input v-model="profile.name" maxlength="100"></label>
-    <h3>Mouse translation</h3>
-    <div class="settings-grid">
-      <label v-for="field in aimFields" :key="field.key">{{ field.label }}<input v-model.number="profile.aim[field.key]" type="number" :step="field.step"></label>
-      <label class="check"><input v-model="profile.aim.invert_y" type="checkbox"> Invert vertical axis</label>
-    </div>
-    <p class="muted">Calibration is game-dependent. These are controller settings, not automatic game recognition.</p>
-    <div class="section-head"><h3>Bindings</h3><button @click="add">Add binding</button></div>
+  <details class="panel">
+    <summary>Advanced bindings</summary>
+    <fieldset :disabled="disabled">
+      <div class="section-head"><h3>All bindings</h3><button @click="add">Add binding</button></div>
     <div v-for="(binding, i) in profile.bindings" :key="i" class="binding">
       <select v-model="binding.input.kind" @change="binding.input.code = binding.input.kind === 'Mouse' ? 1 : 32"><option>Key</option><option>Mouse</option></select>
       <input v-if="binding.input.kind === 'Key'" v-model.number="binding.input.code" type="number" min="1" max="254" aria-label="Windows virtual-key code">
@@ -69,5 +54,6 @@ function add() {
       <select :value="controlValue(binding)" @change="setControl(binding, $event)"><option v-for="target in targetOptions" :key="target.value" :value="target.value">{{ target.label }}</option></select>
       <button @click="profile.bindings.splice(i, 1)" aria-label="Remove binding">×</button>
     </div>
-  </fieldset>
+    </fieldset>
+  </details>
 </template>

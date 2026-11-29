@@ -7,3 +7,13 @@ export type Aim = { horizontal: number; vertical: number; full_scale_cps: number
 export type Profile = { id: number; name: string; bindings: Binding[]; aim: Aim }
 export type Settings = { version: number; active_profile: number; hotkey: number; report_hz: number; profiles: Profile[] }
 export const labels: Record<Button, string> = { South: 'A', East: 'B', West: 'X', North: 'Y', LeftShoulder: 'LB', RightShoulder: 'RB', LeftStick: 'LS click', RightStick: 'RS click', Menu: 'Menu', View: 'View', Guide: 'Guide', DpadUp: 'D-pad ↑', DpadDown: 'D-pad ↓', DpadLeft: 'D-pad ←', DpadRight: 'D-pad →' }
+
+export type Phase = 'Stopped' | 'Starting' | 'Disarmed' | 'Selecting' | 'Armed away' | 'Active' | 'Stopping' | 'Failed'
+export type Snapshot = {
+  phase: Phase; error: string | null; buttons: Button[]; left: [number, number]; right: [number, number]
+  triggers: [number, number]; input_events: number; changed_reports: number; worst_input_to_report_ms: number
+}
+export const stoppedSnapshot = (): Snapshot => ({
+  phase: 'Stopped', error: null, buttons: [], left: [0, 0], right: [0, 0], triggers: [0, 0],
+  input_events: 0, changed_reports: 0, worst_input_to_report_ms: 0,
+})

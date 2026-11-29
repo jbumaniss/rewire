@@ -1,0 +1,33 @@
+<script setup lang="ts">
+import { computed } from 'vue'
+import type { Aim } from '../types'
+const props = defineProps<{ aim: Aim; disabled: boolean }>()
+const speed = computed({
+  get: () => Math.log2(12000 / props.aim.full_scale_cps),
+  set: value => { props.aim.full_scale_cps = Math.max(100,Math.min(100000,Math.round(12000 / Math.pow(2,value)))) },
+})
+const fields: { key: Exclude<keyof Aim,'invert_y'>; label: string; min: number; max: number; step: number }[] = [
+  {key:'horizontal',label:'Horizontal multiplier',min:0.05,max:100,step:0.05},
+  {key:'vertical',label:'Vertical multiplier',min:0.05,max:100,step:0.05},
+  {key:'full_scale_cps',label:'Full-scale counts/sec',min:100,max:100000,step:1},
+  {key:'deadzone',label:'Deadzone compensation',min:0,max:0.9,step:0.01},
+  {key:'curve',label:'Response curve',min:0.2,max:5,step:0.05},
+  {key:'smoothing_ms',label:'Smoothing (ms)',min:0,max:100,step:0.5},
+  {key:'window_ms',label:'Sample window / idle release (ms)',min:2,max:60,step:0.5},
+]
+</script>
+<template>
+  <section class="panel calibration-panel">
+    <h2>Mouse sensitivity</h2>
+    <fieldset :disabled="disabled">
+      <label>Mouse speed <b>{{ (12000 / aim.full_scale_cps).toFixed(2) }}×</b><input v-model.number="speed" type="range" :min="Math.log2(0.12)" :max="Math.log2(120)" step="0.05"></label>
+      <label>Small-movement compensation <b>{{ aim.deadzone.toFixed(2) }}</b><input v-model.number="aim.deadzone" type="range" min="0" max="0.9" step="0.01"></label>
+      <label>Response curve <b>{{ aim.curve.toFixed(2) }}</b><input v-model.number="aim.curve" type="range" min="0.2" max="5" step="0.05"></label>
+      <label class="check"><input v-model="aim.invert_y" type="checkbox"> Invert vertical axis</label>
+      <details><summary>Advanced calibration</summary><div class="settings-grid">
+        <label v-for="field in fields" :key="field.key">{{ field.label }}<input v-model.number="aim[field.key]" type="number" :min="field.min" :max="field.max" :step="field.step"></label>
+      </div></details>
+    </fieldset>
+    <p class="muted">The game still determines maximum turning speed. Changes apply when the mapper next connects.</p>
+  </section>
+</template>
