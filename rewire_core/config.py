@@ -9,6 +9,7 @@ ENTRY_POINT = os.path.join(HERE, "rewire.pyw")
 CFG_PATH = os.path.join(HERE, "config.json")
 CFG_VERSION = 2
 
+DEFAULTS = {
     "version": CFG_VERSION,
     "toggle_key": "F10",
     "physical_controller": False,

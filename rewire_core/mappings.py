@@ -60,7 +60,6 @@ DRIVE = {
     "Z": ["DDOWN"], "CapsLock": ["MODE"], "F1": ["PS"], "F2": ["SHARE"],
     "LMB": ["R1"], "RMB": ["L1"],
 }
-DEFAULTS = {
 # the apps Rewire drives for each console (exe names, lower case)
 CONSOLE_TARGETS = {
     "ps": ["veyra_qml_ui.exe", "chiaki.exe", "chiaki-ng.exe", "remoteplay.exe"],
