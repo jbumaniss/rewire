@@ -10,3 +10,4 @@ rewire-core = { path = "../rewire-core" }
 
 [target.'cfg(windows)'.dependencies]
 vigem-rust = { version = "=0.2.1", default-features = false, features = ["x360"] }
+windows-sys = { version = "=0.61.2", features = ["Win32_Foundation", "Win32_System_LibraryLoader", "Win32_UI_WindowsAndMessaging", "Win32_UI_Input", "Win32_UI_Input_KeyboardAndMouse"] }

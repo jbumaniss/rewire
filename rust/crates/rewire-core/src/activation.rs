@@ -53,6 +53,10 @@ impl Activation {
         }
     }
 
+    pub fn target(&self) -> Option<WindowIdentity> {
+        self.target
+    }
+
     pub fn disarm(&mut self) {
         self.target = None;
     }
