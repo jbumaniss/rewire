@@ -5,7 +5,6 @@ import json
 import logging
 import math
 import os
-import subprocess
 import sys
 import threading
 import time
@@ -15,6 +14,7 @@ from .application.controller_output import ControllerOutput
 from .domain.controller_state import ControllerState
 from .domain.settings import Settings
 from .domain.input_state import InputState
+from .detection.service import DetectionTarget
 from .activation import WindowActivation
 from .aim import Aim
 from .config import HERE
@@ -37,9 +37,9 @@ class Engine:
         self.aim = Aim()
         self.seen = 0.0
         self.steer = 0.0
-        self.eyes = False          # detect.py is up and watching the picture
+        self.eyes = False
+        self.detection_generation = 0
         self.eyes_hold = 0.0
-        self.eyes_proc = None
         self.hwnd = None
         self.controller_state = ControllerState()
         self.calib = None          # F9 test pattern: [(start, end, stick x)]
@@ -47,7 +47,6 @@ class Engine:
         self.puppet = None         # puppet.json: inputs Claude holds until a set time
         self.macro = None          # F7 first-person trick: [(start, end, button)]     # PS buttons pressed right now (for the controller drawing)
         self.combo_t = 0.0         # when a both-sticks key (V) went down: let go of L3/R3 first, then press both together
-        self.card_seen = []        # the last few card readings (time, yes, numbers), saved when Caps says the eyes missed
         self.wake = threading.Event()   # input arrived: send it now, don't wait for the next tick
         self.stat = [0, 0.0, 0.0, 0]    # mouse events, worst event->output delay, worst tick gap, ticks
         self.error = False
@@ -65,6 +64,9 @@ class Engine:
 
     def apply_settings(self, settings: Settings):
         with self.lock:
+            if self.settings.vehicle_detection != settings.vehicle_detection:
+                self.detection_generation += 1
+                self.eyes = False
             self.settings = settings
             self.rebuild_maps()
 
@@ -73,7 +75,8 @@ class Engine:
 
     def flip_mode(self):
         self.mode = "drive" if self.mode == "foot" else "foot"
-        self.eyes_hold = time.perf_counter() + 2.5   # you said so: the eyes wait for the animation
+        self.eyes_hold = time.perf_counter() + 2.5
+        self.detection_generation += 1
 
     def watch_puppet(self):
         path, seen = os.path.join(HERE, "puppet.json"), 0.0
@@ -89,83 +92,27 @@ class Engine:
             except (OSError, ValueError):
                 pass
 
-    def watch_card(self):
-        """Getting in: GTA shows the vehicle's name above the minimap. See it -> driving layout.
-        Getting out is the F key itself. So nobody has to switch by hand."""
-        try:
-            import eyes
-        except Exception:
-            return
-        if eyes.np is None:
-            return
-        self.eyes = True
-        seen = 0
-        while self.running:
-            time.sleep(0.2)
-            hwnd = self.hwnd
-            if not (self.live and hwnd):
-                seen = 0
-                continue
-            try:
-                a = eyes.card_region(hwnd)
-                yes, why = eyes.has_card(a) if a is not None else (False, "no picture")
-                seen = seen + 1 if yes else 0
-            except Exception as e:
-                yes, why, seen = False, f"error {e}", 0
-            self.card_seen = (self.card_seen + [(time.strftime("%H:%M:%S"), self.mode, yes, why)])[-25:]
-            if seen == 2 and self.mode != "drive" and time.perf_counter() >= self.eyes_hold:
-                with self.lock:
-                    self.mode = "drive"
+    def detection_target(self):
+        with self.lock:
+            if not (self.live and self.hwnd and self.settings.vehicle_detection):
+                return None
+            return DetectionTarget(self.hwnd, self.detection_generation)
 
-    def save_miss(self, was):
-        """Caps Lock pressed while the eyes are on = they missed. Save the game picture and the last
-        5 s of card readings to misses/, so the next fix is built on real misses, not guesses."""
-        hwnd, log = self.hwnd, list(self.card_seen)
+    def _matches_detection(self, target):
+        return (self.live and self.settings.vehicle_detection and self.hwnd == target.hwnd
+                and self.detection_generation == target.generation)
 
-        def work():
-            try:
-                import eyes
-                d = os.path.join(HERE, "misses")
-                os.makedirs(d, exist_ok=True)
-                stamp = time.strftime("%m%d_%H%M%S")
-                want = "foot" if was == "drive" else "drive"
-                base = os.path.join(d, f"{stamp}_should_be_{want}")
-                if hwnd:
-                    eyes.save_png(eyes.grab_full(hwnd), base + ".png")
-                with open(base + ".txt", "w", encoding="utf-8") as f:
-                    f.write(f"Rewire was on {was}, you switched it to {want}\n")
-                    f.writelines(f"{t} {m} card={'YES' if y else 'no'} {why}\n" for t, m, y, why in log)
-            except Exception:
-                pass
-        threading.Thread(target=work, daemon=True).start()
+    def detection_availability(self, target, available):
+        with self.lock:
+            if self._matches_detection(target):
+                self.eyes = available
 
-    def watch(self):
-        """Reads detect.py's verdicts and switches on foot / driving by itself."""
-        try:
-            exe = os.path.join(os.path.dirname(sys.executable), "python.exe")
-            proc = subprocess.Popen([exe, os.path.join(HERE, "detect.py"), "--live", *self.settings.targets],
-                                    stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
-                                    creationflags=0x08000000 | 0x00004000)   # no window, below-normal priority
-        except OSError:
-            return
-        self.eyes_proc = proc
-        run = 0; last = None
-        for line in proc.stdout:
-            if not self.running:
-                break
-            parts = line.split()
-            if parts and parts[0] == "ready":
-                self.eyes = True
-                continue
-            if len(parts) != 2 or parts[0] not in ("drive", "foot"):
-                continue
-            want, conf = parts[0], float(parts[1])
-            run = run + 1 if want == last and conf >= 0.62 else (1 if conf >= 0.62 else 0)
-            last = want
-            if run >= 3 and want != self.mode and self.live and time.perf_counter() >= self.eyes_hold:
-                with self.lock:
-                    self.mode = want
-        self.eyes = False
+    def vehicle_detected(self, target):
+        with self.lock:
+            if (self._matches_detection(target) and self.mode == "foot"
+                    and time.perf_counter() >= self.eyes_hold):
+                self.mode = "drive"
+                self.wake.set()
 
     # -- hook thread. Only swallow an "up" whose "down" we swallowed,
     # so nothing is ever left half-pressed in Veyra or Windows.
@@ -187,8 +134,6 @@ class Engine:
                 if "L3" in targets and "R3" in targets:
                     self.combo_t = now
                 if "MODE" in targets and (self.mode == "drive" or not self.eyes or len(targets) == 1):
-                    if len(targets) == 1 and self.eyes:
-                        self.save_miss(self.mode)
                     self.flip_mode()
             if result.swallowed:
                 self.wake.set()
@@ -294,6 +239,8 @@ class Engine:
     def set_live(self, on):
         with self.lock:
             self.live = on
+            self.detection_generation += 1
+            self.eyes = False
         if not on:
             self.release_all()
 

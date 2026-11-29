@@ -492,7 +492,8 @@ class App:
 
     def pick_tab(self, m):
         with self.eng.lock:
-            self.eng.mode = m
+            if self.eng.mode != m:
+                self.eng.flip_mode()
         self.show(m)
 
     def pick_edit(self, m):

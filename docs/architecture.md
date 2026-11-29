@@ -51,3 +51,7 @@ Explicit saved layouts are retained, including empty layouts and intentionally u
 The composition root starts a `CaptureSession` and waits for successful registration before starting controller output. The Windows backend owns the message window, raw input registration and both hooks, and removes them in reverse order even after partial initialization. Startup errors are shown to the user; unexpected capture failure disables activation. The engine retains hotkey polling independently of the hooks. A platform-independent `InputState` distinguishes captured physical presses from active controller inputs, so focus loss clears game input without letting a held key restart until released. UI reads an immutable held-input snapshot. Raw mouse decoding uses the ABI header size and rejects invalid or absolute reports.
 
 A press originally passed to Windows also retains its ownership until release. Activating Rewire while a key is held must not steal the repeat or key-up from Windows.
+
+## Vehicle detection
+
+One optional NumPy detector and shared Windows capture adapter replace the two root scripts. Detection runs in a worker; observations are scoped to window and activation generation. Missing frames fall back to manual mode switching. No automatic screenshot saving. Set `"vehicle_detection": false` to disable capture. The old OpenCLIP experiment is now offline-only at `python -m tools.experimental_detect image.png` (optional torch/open_clip_torch/Pillow dependencies). No AI model is loaded in the desktop runtime.

@@ -10,6 +10,7 @@ from .application.input_capture import CaptureSession
 from .infrastructure.windows.input import WindowsInputBackend
 from .infrastructure.controllers import create_output
 from .ui import App, apply_console, ask_console
+from .detection.service import DetectionService
 from tkinter import messagebox
 
 
@@ -33,6 +34,7 @@ def main():
     controllers = ControllerSession(eng)
     capture = CaptureSession(WindowsInputBackend(eng), eng.on_capture_failure)
     out = threading.Thread(target=eng.loop, daemon=True)
+    detection = None
     try:
         controllers.start()
         try:
@@ -41,9 +43,15 @@ def main():
             messagebox.showerror("Rewire input capture", str(exc.__cause__ or exc))
             return
         out.start()
-        threading.Thread(target=eng.watch_card, daemon=True).start()
+        try:
+            from .detection.vehicle_card import detect_vehicle
+            from .infrastructure.windows.capture import WindowCapture
+            detection = DetectionService(WindowCapture(), detect_vehicle, eng.detection_target,
+                                         eng.vehicle_detected, eng.detection_availability)
+            detection.start()
+        except ImportError:
+            logging.getLogger(__name__).info("Optional vehicle detection unavailable")
         threading.Thread(target=eng.watch_puppet, daemon=True).start()
-        # Legacy AI detection is intentionally dormant until the detection refactor.
         App(eng, repository).root.mainloop()
     finally:
         eng.running = False
@@ -55,6 +63,6 @@ def main():
         finally:
             if out.is_alive():
                 out.join(timeout=1)
-            if eng.eyes_proc:
-                eng.eyes_proc.kill()
+            if detection is not None:
+                detection.stop()
             controllers.stop()

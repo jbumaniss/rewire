@@ -101,7 +101,8 @@ class Settings:
     })
     aim: AimSettings = field(default_factory=AimSettings)
     window: tuple[int, int, int, int] | None = None
-    auto_switch: bool = False
+    auto_switch: bool = False  # legacy field, experimental AI is offline only
+    vehicle_detection: bool = True
 
     def __post_init__(self):
         if self.console not in (None, "ps", "xbox"):
@@ -120,6 +121,7 @@ class Settings:
         object.__setattr__(self, "targets", valid_targets or DEFAULT_TARGETS)
         for name in ("physical_controller", "hide_physical_controller", "auto_switch"):
             object.__setattr__(self, name, getattr(self, name) is True)
+        object.__setattr__(self, "vehicle_detection", self.vehicle_detection is not False)
         object.__setattr__(self, "window", _valid_window(self.window))
 
     def with_console(self, console: Console) -> "Settings":
@@ -171,6 +173,7 @@ class Settings:
             targets=tuple(dict.fromkeys(t.lower() for t in targets)),
             layouts=clean, aim=AimSettings.from_dict(raw.get("aim")),
             window=_valid_window(raw.get("window")), auto_switch=raw.get("auto_switch") is True,
+            vehicle_detection=raw.get("vehicle_detection") is not False,
         )
 
     def to_dict(self):
@@ -187,6 +190,7 @@ class Settings:
             "aim": {**asdict(self.aim), "ramp_ms": 0.0},
             "window": list(self.window) if self.window is not None else None,
             "auto_switch": self.auto_switch,
+            "vehicle_detection": self.vehicle_detection,
         }
 
 
