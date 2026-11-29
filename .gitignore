@@ -6,3 +6,7 @@ docs/detect/
 puppet.json
 misses/
 .venv/
+build/
+dist/
+*.spec
+.ruff_cache/

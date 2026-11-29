@@ -1,8 +1,10 @@
 """Application composition and lifecycle."""
 import logging
+import subprocess
 import threading
+import sys
 
-from .config import CFG_PATH, HERE
+from .config import CFG_PATH, HERE, FROZEN, restart_command
 from pathlib import Path
 from .infrastructure.diagnostics import TimingReporter
 from .infrastructure.persistence.json_settings import JsonSettingsRepository
@@ -18,6 +20,9 @@ from tkinter import messagebox
 
 
 def main():
+    Path(HERE).mkdir(parents=True, exist_ok=True)
+    logging.basicConfig(filename=str(Path(HERE) / "errors.log"), level=logging.WARNING,
+                        format="%(asctime)s %(levelname)s %(name)s: %(message)s", encoding="utf-8")
     repository = JsonSettingsRepository(CFG_PATH)
     settings = repository.load()
     if settings.console is None:
@@ -26,7 +31,12 @@ def main():
             return
         settings = settings.with_console(console)
         repository.save(settings)
-    output = create_output(settings.console)
+    try:
+        output = create_output(settings.console)
+    except Exception as exc:
+        logging.getLogger(__name__).exception("Virtual controller initialization failed")
+        messagebox.showerror("Rewire controller", f"Cannot create the virtual controller. Check ViGEmBus.\n{exc}")
+        return
     eng = Engine(settings, output)
     if not eng.xbox and settings.physical_controller:
         try:
@@ -37,6 +47,7 @@ def main():
     capture = CaptureSession(WindowsInputBackend(eng), eng.on_capture_failure)
     out = threading.Thread(target=eng.loop, daemon=True)
     detection = None
+    desktop = None
     reporter = TimingReporter(eng.metrics, Path(HERE) / "timing.log")
     try:
         controllers.start()
@@ -55,7 +66,8 @@ def main():
         except ImportError:
             logging.getLogger(__name__).info("Optional vehicle detection unavailable")
         reporter.start()
-        App(eng, repository).root.mainloop()
+        desktop = App(eng, repository)
+        desktop.root.mainloop()
     finally:
         eng.running = False
         eng.wake.set()
@@ -70,3 +82,9 @@ def main():
                 detection.stop()
             reporter.stop()
             controllers.stop()
+    if desktop is not None and desktop.restart_requested:
+        # Release virtual controller references before starting the replacement process.
+        del desktop, capture, controllers, eng, output, reporter, detection, out
+        import gc
+        gc.collect()
+        subprocess.Popen(restart_command(frozen=FROZEN, executable=sys.executable), cwd=HERE)

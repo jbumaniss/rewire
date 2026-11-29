@@ -1,12 +1,8 @@
 """Tkinter presentation and layout/settings editor."""
 from dataclasses import replace
-import os
-import subprocess
-import sys
 import tkinter as tk
 import tkinter.font as tkfont
 
-from .config import HERE, ENTRY_POINT
 from .application.settings_repository import SettingsRepository
 from .domain.settings import Settings, default_layout
 from .win32 import monitors
@@ -20,6 +16,7 @@ class App:
     def __init__(self, eng, repository: SettingsRepository):
         self.eng = eng
         self.repository = repository
+        self.restart_requested = False
         self.profile = PresentationProfile(eng.settings.console)
         r = self.root = tk.Tk()
         r.title("Rewire")
@@ -360,9 +357,8 @@ class App:
         """Save the other console and restart Rewire with its virtual controller."""
         console = "ps" if self.eng.xbox else "xbox"
         self._commit_settings(self.eng.settings.with_console(console))
+        self.restart_requested = True
         self.quit()
-        subprocess.Popen([os.path.join(os.path.dirname(sys.executable), "pythonw.exe"), ENTRY_POINT],
-                         cwd=HERE)
 
     def open_aim_settings(self):
         from .presentation.aim_settings import open_aim_settings

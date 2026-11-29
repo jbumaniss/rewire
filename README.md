@@ -150,3 +150,16 @@ MIT
 ## Fork development
 
 See [architecture and Xbox foundation](docs/architecture.md) for the window-binding activation model, optional physical-controller settings and tests.
+
+
+## Development and Windows packaging
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
+.\.venv\Scripts\python.exe -m ruff check rewire_core tests tools rewire.pyw
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
+.\.venv\Scripts\python.exe -m tools.benchmark_aim
+powershell -ExecutionPolicy Bypass -File scripts/build-windows.ps1
+```
+
+Run `dist\Rewire\Rewire.exe` from its full distribution folder (not the executable alone). ViGEmBus must already be installed. Source config.json stays in the checkout; packaged settings are separate under LocalAppData/Rewire. Advanced aim settings let you adjust per-axis look and aim multipliers, window, smoothing, and saturation reference. See [architecture](docs/architecture.md) for calibration and known limits.

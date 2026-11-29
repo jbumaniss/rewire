@@ -6,7 +6,8 @@ import sys
 import threading
 import time
 
-HIDHIDE = r"C:\Program Files\Nefarius Software Solutions\HidHide\x64\HidHideCLI.exe"
+HIDHIDE = os.path.join(os.environ.get("ProgramFiles", r"C:\Program Files"),
+                       "Nefarius Software Solutions", "HidHide", "x64", "HidHideCLI.exe")
 OUR_PAD_GUID = "4c050000c4050000"   # vendor 054C / product 05C4: the virtual DS4 Rewire creates
 
 

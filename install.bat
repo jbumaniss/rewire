@@ -1,41 +1,40 @@
 @echo off
-rem Rewire one-click install: Python (if missing), the controller driver, packages, desktop shortcut.
+setlocal
 cd /d "%~dp0"
-echo.
-echo  Rewire setup
-echo  ------------
-
 py -3.12 --version >nul 2>nul
 if errorlevel 1 (
-  echo  Installing Python 3.12 ...
   winget install -e --id Python.Python.3.12 --accept-package-agreements --accept-source-agreements
-  if errorlevel 1 (
-    echo  Could not install Python. Get it from https://www.python.org/downloads/ ^(tick "Add to PATH"^), then run this again.
-    pause & exit /b 1
-  )
-  echo  Python installed. Close this window and double-click install.bat again so Windows finds it.
+  if errorlevel 1 goto failed
+  echo Close this terminal and run install.bat again to use the new Python.
   pause & exit /b 0
 )
 
-echo  Installing the virtual controller driver ^(ViGEmBus^) - say Yes to the admin prompt ...
-winget install -e --id ViGEm.ViGEmBus --accept-package-agreements --accept-source-agreements >nul 2>nul
+echo Checking ViGEmBus...
+winget list -e --id ViGEm.ViGEmBus --accept-source-agreements >nul 2>nul
+if errorlevel 1 (
+  winget install -e --id ViGEm.ViGEmBus --accept-package-agreements --accept-source-agreements
+  if errorlevel 1 goto failed
+)
 
-echo  Optional: HidHide lets your real controller work alongside keyboard + mouse.
-choice /c YN /m "  Install HidHide too"
-if errorlevel 2 goto packages
-winget install -e --id Nefarius.HidHide --accept-package-agreements --accept-source-agreements
-
-:packages
-echo  Installing Python packages ...
 py -3.12 -m venv .venv
-if errorlevel 1 ( echo  Could not create Python 3.12 virtual environment. & pause & exit /b 1 )
-".venv\Scripts\python.exe" -m pip install --upgrade --quiet -r requirements.txt
-if errorlevel 1 ( echo  pip failed, see above. & pause & exit /b 1 )
+if errorlevel 1 goto failed
+set VGAMEPAD_SKIP_VIGEMBUS_INSTALL=true
+".venv\Scripts\python.exe" -m pip install -r requirements-core.txt -r requirements-detection.txt
+if errorlevel 1 goto failed
 
-echo  Making a desktop shortcut ...
-powershell -NoProfile -Command "$s=(New-Object -ComObject WScript.Shell).CreateShortcut([Environment]::GetFolderPath('Desktop')+'\Rewire.lnk'); $s.TargetPath='%~dp0Rewire.bat'; $s.WorkingDirectory='%~dp0'; $s.WindowStyle=7; $s.Save()"
+choice /c YN /m "Install optional physical controller support (PlayStation only)"
+if errorlevel 2 goto shortcut
+".venv\Scripts\python.exe" -m pip install -r requirements-physical.txt
+if errorlevel 1 goto failed
+echo Enable physical_controller in config.json to use this feature.
+echo HidHide is optional and can be installed separately if required.
 
-echo.
-echo  Done. Open Rewire from the desktop. It asks once whether you play on PlayStation or Xbox.
-echo  To remove: delete this folder and the desktop shortcut ^(ViGEmBus / HidHide uninstall from Windows Settings, Apps^).
-pause
+:shortcut
+powershell -NoProfile -Command "$s=(New-Object -ComObject WScript.Shell).CreateShortcut([Environment]::GetFolderPath('Desktop')+'\Rewire.lnk'); $s.TargetPath=Join-Path (Get-Location) 'Rewire.bat'; $s.WorkingDirectory=(Get-Location).Path; $s.WindowStyle=7; $s.Save()"
+if errorlevel 1 goto failed
+echo Rewire setup completed.
+pause & exit /b 0
+
+:failed
+echo Setup failed. Check the error above; existing settings have not been removed.
+pause & exit /b 1

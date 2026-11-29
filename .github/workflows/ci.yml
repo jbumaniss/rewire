@@ -26,3 +26,21 @@ jobs:
       - if: runner.os == 'Windows'
         run: python -c "import rewire_core.app; print('Windows application imports OK')"
       - run: python -m tools.benchmark_aim --samples 10000
+
+  package:
+    needs: unit
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          architecture: x64
+      - run: python -m venv .venv
+      - shell: pwsh
+        run: ./scripts/build-windows.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Rewire-Windows-x64
+          path: dist/Rewire/
+          if-no-files-found: error
