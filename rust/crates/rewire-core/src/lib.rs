@@ -3,3 +3,7 @@
 
 pub mod activation;
 pub mod controller;
+pub mod aim;
+pub mod mapping;
+pub mod profile;
+pub mod ownership;
