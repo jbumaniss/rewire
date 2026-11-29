@@ -6,10 +6,11 @@ from .config import CFG_PATH
 from .infrastructure.persistence.json_settings import JsonSettingsRepository
 from .controllers import ControllerSession
 from .engine import Engine
-from .input_hooks import input_thread
+from .application.input_capture import CaptureSession
+from .infrastructure.windows.input import WindowsInputBackend
 from .infrastructure.controllers import create_output
 from .ui import App, apply_console, ask_console
-from .win32 import u32
+from tkinter import messagebox
 
 
 def main():
@@ -30,11 +31,15 @@ def main():
         except Exception:
             logging.getLogger(__name__).exception("Physical-controller rumble unavailable")
     controllers = ControllerSession(eng)
-    ready = []
+    capture = CaptureSession(WindowsInputBackend(eng), eng.on_capture_failure)
     out = threading.Thread(target=eng.loop, daemon=True)
     try:
         controllers.start()
-        threading.Thread(target=input_thread, args=(eng, ready), daemon=True).start()
+        try:
+            capture.start()
+        except (RuntimeError, TimeoutError) as exc:
+            messagebox.showerror("Rewire input capture", str(exc.__cause__ or exc))
+            return
         out.start()
         threading.Thread(target=eng.watch_card, daemon=True).start()
         threading.Thread(target=eng.watch_puppet, daemon=True).start()
@@ -43,10 +48,13 @@ def main():
     finally:
         eng.running = False
         eng.wake.set()
-        if out.is_alive():
-            out.join(timeout=1)
-        if eng.eyes_proc:
-            eng.eyes_proc.kill()
-        controllers.stop()
-        if ready:
-            u32.PostThreadMessageW(ready[0], 0x12, 0, 0)
+        try:
+            capture.stop()
+        except (OSError, TimeoutError):
+            logging.getLogger(__name__).exception("Input capture shutdown failed")
+        finally:
+            if out.is_alive():
+                out.join(timeout=1)
+            if eng.eyes_proc:
+                eng.eyes_proc.kill()
+            controllers.stop()

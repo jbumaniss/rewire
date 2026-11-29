@@ -777,7 +777,9 @@ class App:
         else:
             self.state.config(text="OFF", fg=MUTE)
             msg = f"Focus the game window and press {tk_} to bind it."
-            if e.error:
+            if e.capture_failed.is_set():
+                msg = "Input capture failed. Restart Rewire before playing."
+            elif e.error:
                 msg = "Stopped after an error (see errors.log).   " + msg
             self.sub.config(text=msg)
         if e.real.name:
@@ -789,7 +791,7 @@ class App:
         if (e.mode, e.live) != self.last_mode:
             self.last_mode = (e.mode, e.live)
             self.show(self.view if self.editing else e.mode)
-        held = set(e.down)
+        held = e.held_inputs()
         new = held - self.prev_down
         if new:
             self.last_press = sorted(new)[0]

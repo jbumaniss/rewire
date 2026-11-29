@@ -2,6 +2,7 @@
 import ctypes
 import ctypes.wintypes as wt
 import json
+import logging
 import math
 import os
 import subprocess
@@ -13,6 +14,7 @@ import traceback
 from .application.controller_output import ControllerOutput
 from .domain.controller_state import ControllerState
 from .domain.settings import Settings
+from .domain.input_state import InputState
 from .activation import WindowActivation
 from .aim import Aim
 from .config import HERE
@@ -30,8 +32,8 @@ class Engine:
         self.activation = WindowActivation(os.getpid())
         self.live = False          # derived from the selected window
         self.mode = "foot"
-        self.down = set()          # input names whose press we swallowed (held)
-        self.pulses = {}           # wheel input -> release time
+        self.inputs = InputState()
+        self.capture_failed = threading.Event()
         self.aim = Aim()
         self.seen = 0.0
         self.steer = 0.0
@@ -167,32 +169,38 @@ class Engine:
 
     # -- hook thread. Only swallow an "up" whose "down" we swallowed,
     # so nothing is ever left half-pressed in Veyra or Windows.
-    def _press(self, name, down, pulse=False):
+    def _press(self, name, down, pulse=False, allow_unbound=False):
         with self.lock:
-            if down:
-                if not self.live or name not in self.bound:
+            accept = self.live and not self.capture_failed.is_set() and (allow_unbound or name in self.bound)
+            now = time.perf_counter()
+            if pulse:
+                if not self.inputs.pulse(name, now, 0.07, accept=accept):
                     return False
-                if pulse:
-                    self.pulses[name] = time.perf_counter() + 0.07
-                    if "MODE" in self.layout().get(name, ()):
-                        self.flip_mode()
-                    return True
-                if name not in self.down:
-                    self.down.add(name)
-                    t = self.layout().get(name, ())
-                    if "L3" in t and "R3" in t:
-                        self.combo_t = time.perf_counter()
-                    if "MODE" in t and (self.mode == "drive" or not self.eyes or len(t) == 1):
-                        if len(t) == 1 and self.eyes:
-                            self.save_miss(self.mode)   # a hand switch = the eyes got it wrong: keep the evidence
-                        self.flip_mode()
+                if "MODE" in self.layout().get(name, ()):
+                    self.flip_mode()
                 self.wake.set()
                 return True
-            if name in self.down:
-                self.down.discard(name)
+            result = self.inputs.press(name, down, accept=accept)
+            if result.started:
+                targets = self.layout().get(name, ())
+                if "L3" in targets and "R3" in targets:
+                    self.combo_t = now
+                if "MODE" in targets and (self.mode == "drive" or not self.eyes or len(targets) == 1):
+                    if len(targets) == 1 and self.eyes:
+                        self.save_miss(self.mode)
+                    self.flip_mode()
+            if result.swallowed:
                 self.wake.set()
-                return True
-        return False
+            return result.swallowed
+
+    def held_inputs(self):
+        with self.lock:
+            return self.inputs.held()
+
+    def on_capture_failure(self, exc: Exception):
+        self.capture_failed.set()
+        self.wake.set()
+        logging.getLogger(__name__).error("Input capture failed", exc_info=exc)
 
     def start_first_person(self):
         """The GTA 6 first-person glitch, typed for you: phone up, then put it away with Circle
@@ -239,6 +247,8 @@ class Engine:
             f.write("start\n" + "".join(f"{a + off:.4f} {b + off:.4f} {d:+.2f}\n" for a, b, d in steps))
 
     def on_key(self, vk, down, alt):
+        if self.capture_failed.is_set():
+            return False
         if vk == self.toggle_vk:
             # Independent polling works even when the streaming client consumes the hotkey.
             return False
@@ -262,15 +272,11 @@ class Engine:
     def on_mouse(self, name, down):
         if name.startswith("Wheel"):
             return self._press(name, True, pulse=True)
-        if down and self.live and name not in self.bound:
-            with self.lock:
-                self.down.add(name)   # swallow unbound clicks too, so Veyra doesn't react
-            return True
-        return self._press(name, down)
+        return self._press(name, down, allow_unbound=True)
 
     def on_raw(self, dx, dy):
         with self.lock:
-            if self.live:
+            if self.live and not self.capture_failed.is_set():
                 self.aim.feed(time.perf_counter(), dx, dy)
                 self.stat[0] += 1
         self.wake.set()
@@ -278,10 +284,11 @@ class Engine:
     # -- output loop
     def release_all(self):
         with self.lock:
-            self.down.clear(); self.pulses.clear()
+            self.inputs.release_game_inputs()
             self.aim.reset()
             self.steer = 0.0
             self.calib = self.swipe = self.macro = None
+            self.combo_t = 0.0
         self.publish(ControllerState())
 
     def set_live(self, on):
@@ -302,7 +309,12 @@ class Engine:
                 now = time.perf_counter()
                 try:
                     current = foreground_window()
-                    want = self.activation.update(key_pressed(self.toggle_vk), current)
+                    if self.capture_failed.is_set():
+                        self.activation.disarm()
+                        self.error = True
+                        want = False
+                    else:
+                        want = self.activation.update(key_pressed(self.toggle_vk), current)
                     hwnd = current.hwnd if want else None
                     self.hwnd = hwnd
                     changed = want != self.live
@@ -319,7 +331,8 @@ class Engine:
                             else:
                                 cx, cy = hide_point(hwnd, r)
                                 clip = wt.RECT(cx, cy, cx + 1, cy + 1)
-                                u32.ClipCursor(ctypes.byref(clip))
+                                if not u32.ClipCursor(ctypes.byref(clip)):
+                                    raise OSError(ctypes.get_last_error(), "ClipCursor failed")
                         if not self.live and clip is not None:
                             u32.ClipCursor(None)
                             clip = None
@@ -337,9 +350,11 @@ class Engine:
                 except Exception:
                     # never keep swallowing input after an error: drop to OFF and log it
                     self.activation.disarm()
-                    self.set_live(False)
-                    if clip is not None:
-                        u32.ClipCursor(None); clip = None
+                    try:
+                        self.set_live(False)
+                    finally:
+                        if clip is not None:
+                            u32.ClipCursor(None); clip = None
                     with open(os.path.join(HERE, "errors.log"), "a", encoding="utf-8") as f:
                         f.write(time.strftime("%Y-%m-%d %H:%M:%S ") + traceback.format_exc())
                     self.error = True
@@ -355,8 +370,10 @@ class Engine:
                 self.live = False
             if clip is not None:
                 u32.ClipCursor(None)
-            self.release_all()
-            ctypes.windll.winmm.timeEndPeriod(1)
+            try:
+                self.release_all()
+            finally:
+                ctypes.windll.winmm.timeEndPeriod(1)
 
     def tick(self, now, dt):
         with self.lock:
@@ -378,76 +395,72 @@ class Engine:
                 if self.aim.last != self.seen:    # a new mouse event: how long did it wait for us?
                     st[1] = max(st[1], now - self.aim.last)
                     self.seen = self.aim.last
-            active = set(self.down)
-            for n, t in list(self.pulses.items()):
-                if t > now:
-                    active.add(n)
-                else:
-                    del self.pulses[n]
+            active = self.inputs.active(now)
             lay = self.layout()
-        targets = set()
-        for n in active:
-            targets.update(lay.get(n, ()))
-        if now - self.combo_t < 0.05:
-            targets -= {"L3", "R3"}   # V: both sticks up for a moment (Shift may be holding L3), then both down at once
-        # left stick from keys, unit circle
-        lx = ("LS_RIGHT" in targets) - ("LS_LEFT" in targets)
-        ly = ("LS_UP" in targets) - ("LS_DOWN" in targets)
-        m = math.hypot(lx, ly)
-        if m:
-            lx, ly = lx / m, ly / m
-        if self.mode == "drive":
-            # a key is all-or-nothing; ease the wheel over so A/D steer like a thumb, not a slam
-            rate = (5.0 if lx and abs(lx) > abs(self.steer) or lx * self.steer < 0 else 9.0) * dt
-            self.steer += max(-rate, min(rate, lx - self.steer))
-            if lx and abs(self.steer) < 0.3:
-                self.steer = math.copysign(0.3, lx)    # skip the game's dead middle at once
-            lx = self.steer
-        else:
-            self.steer = 0.0
-        # right stick from mouse velocity
-        if a.invert_y:
-            by = -by
-        rx, ry = bx / 127.0, -by / 127.0
-        if self.calib:
-            rx = ry = 0.0
-            for a0, a1, d in self.calib:
-                if a0 <= now < a1:
-                    rx = d
-            if now > self.calib[-1][1] + 0.5:
-                self.calib = None
-        lt = 1.0 if "L2" in targets else 0.0
-        rt = 1.0 if "R2" in targets else 0.0
-        if self.macro:
-            for a0, a1, b in self.macro:
-                if a0 <= now < a1:
-                    targets.add(b)
-            if now > self.macro[-1][1]:
-                self.macro = None
-        pup = self.puppet
-        if self.live and pup and time.time() < pup.get("until", 0):
-            targets |= set(pup.get("buttons", ())) & BUTTON_TARGETS
-            if lx == 0 and ly == 0:
-                lx, ly = float(pup.get("lx", 0)), float(pup.get("ly", 0))
-            if rx == 0 and ry == 0:
-                rx, ry = float(pup.get("rx", 0)), float(pup.get("ry", 0))
-            lt, rt = max(lt, float(pup.get("lt", 0))), max(rt, float(pup.get("rt", 0)))
-        real = self.real.state
-        if real:
-            targets |= real["buttons"]
-            # keyboard + mouse always win; the pad's sticks only count when they're idle
-            # (a resting thumb or worn stick must never fight WASD or the mouse)
-            # while keys + mouse are on, the pad's sticks are ignored entirely: a worn stick that
-            # rests off-centre made the camera "move on its own" (11-20). Off = pad works as normal.
-            if not self.live:
-                if math.hypot(real["lx"], real["ly"]) > 0.15:
-                    lx, ly = real["lx"], real["ly"]
-                if math.hypot(real["rx"], real["ry"]) > 0.15:
-                    rx, ry = real["rx"], real["ry"]
-            lt, rt = max(lt, real["lt"]), max(rt, real["rt"])
-        self.publish(ControllerState(
-            buttons=frozenset(targets), lx=lx, ly=ly, rx=rx, ry=ry, lt=lt, rt=rt
-        ))
+            targets = set()
+            for n in active:
+                targets.update(lay.get(n, ()))
+            if now - self.combo_t < 0.05:
+                targets -= {"L3", "R3"}   # V: both sticks up for a moment (Shift may be holding L3), then both down at once
+            # left stick from keys, unit circle
+            lx = ("LS_RIGHT" in targets) - ("LS_LEFT" in targets)
+            ly = ("LS_UP" in targets) - ("LS_DOWN" in targets)
+            m = math.hypot(lx, ly)
+            if m:
+                lx, ly = lx / m, ly / m
+            if self.mode == "drive":
+                # a key is all-or-nothing; ease the wheel over so A/D steer like a thumb, not a slam
+                rate = (5.0 if lx and abs(lx) > abs(self.steer) or lx * self.steer < 0 else 9.0) * dt
+                self.steer += max(-rate, min(rate, lx - self.steer))
+                if lx and abs(self.steer) < 0.3:
+                    self.steer = math.copysign(0.3, lx)    # skip the game's dead middle at once
+                lx = self.steer
+            else:
+                self.steer = 0.0
+            # right stick from mouse velocity
+            if a.invert_y:
+                by = -by
+            rx, ry = bx / 127.0, -by / 127.0
+            if self.calib:
+                rx = ry = 0.0
+                for a0, a1, d in self.calib:
+                    if a0 <= now < a1:
+                        rx = d
+                if now > self.calib[-1][1] + 0.5:
+                    self.calib = None
+            lt = 1.0 if "L2" in targets else 0.0
+            rt = 1.0 if "R2" in targets else 0.0
+            if self.macro:
+                for a0, a1, b in self.macro:
+                    if a0 <= now < a1:
+                        targets.add(b)
+                if now > self.macro[-1][1]:
+                    self.macro = None
+            pup = self.puppet
+            if self.live and pup and time.time() < pup.get("until", 0):
+                targets |= set(pup.get("buttons", ())) & BUTTON_TARGETS
+                if lx == 0 and ly == 0:
+                    lx, ly = float(pup.get("lx", 0)), float(pup.get("ly", 0))
+                if rx == 0 and ry == 0:
+                    rx, ry = float(pup.get("rx", 0)), float(pup.get("ry", 0))
+                lt, rt = max(lt, float(pup.get("lt", 0))), max(rt, float(pup.get("rt", 0)))
+            real = self.real.state
+            if real:
+                targets |= real["buttons"]
+                # keyboard + mouse always win; the pad's sticks only count when they're idle
+                # (a resting thumb or worn stick must never fight WASD or the mouse)
+                # while keys + mouse are on, the pad's sticks are ignored entirely: a worn stick that
+                # rests off-centre made the camera "move on its own" (11-20). Off = pad works as normal.
+                if not self.live:
+                    if math.hypot(real["lx"], real["ly"]) > 0.15:
+                        lx, ly = real["lx"], real["ly"]
+                    if math.hypot(real["rx"], real["ry"]) > 0.15:
+                        rx, ry = real["rx"], real["ry"]
+                lt, rt = max(lt, real["lt"]), max(rt, real["rt"])
+            state = ControllerState(
+                buttons=frozenset(targets), lx=lx, ly=ly, rx=rx, ry=ry, lt=lt, rt=rt
+            )
+        self.publish(state)
 
     def publish(self, state: ControllerState) -> None:
         self.output.send(state)

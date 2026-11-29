@@ -8,7 +8,8 @@ try:
     ctypes.windll.user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))
 except Exception:
     pass
-u32, k32 = ctypes.windll.user32, ctypes.windll.kernel32
+u32 = ctypes.WinDLL("user32", use_last_error=True)
+k32 = ctypes.WinDLL("kernel32", use_last_error=True)
 LRESULT = ctypes.c_ssize_t
 HOOKPROC = ctypes.WINFUNCTYPE(LRESULT, ctypes.c_int, wt.WPARAM, wt.LPARAM)
 WNDPROC = ctypes.WINFUNCTYPE(LRESULT, wt.HWND, wt.UINT, wt.WPARAM, wt.LPARAM)
@@ -19,13 +20,33 @@ u32.DefWindowProcW.restype = LRESULT
 u32.SetWindowsHookExW.argtypes = [ctypes.c_int, HOOKPROC, wt.HINSTANCE, wt.DWORD]
 u32.SetWindowsHookExW.restype = wt.HANDLE
 u32.GetRawInputData.argtypes = [wt.HANDLE, wt.UINT, ctypes.c_void_p, ctypes.POINTER(wt.UINT), wt.UINT]
+u32.GetRawInputData.restype = wt.UINT
 u32.ClipCursor.argtypes = [ctypes.c_void_p]
 u32.CreateWindowExW.restype = wt.HWND
 u32.CreateWindowExW.argtypes = [wt.DWORD, wt.LPCWSTR, wt.LPCWSTR, wt.DWORD, ctypes.c_int, ctypes.c_int,
                                 ctypes.c_int, ctypes.c_int, wt.HWND, wt.HMENU, wt.HINSTANCE, wt.LPVOID]
 u32.RegisterRawInputDevices.argtypes = [ctypes.c_void_p, wt.UINT, wt.UINT]
 u32.PostThreadMessageW.argtypes = [wt.DWORD, wt.UINT, wt.WPARAM, wt.LPARAM]
+k32.GetModuleHandleW.argtypes = [wt.LPCWSTR]
 k32.GetModuleHandleW.restype = wt.HMODULE
+k32.GetCurrentThreadId.argtypes = []
+k32.GetCurrentThreadId.restype = wt.DWORD
+u32.GetMessageW.argtypes = [ctypes.POINTER(wt.MSG), wt.HWND, wt.UINT, wt.UINT]
+u32.GetMessageW.restype = ctypes.c_int
+u32.TranslateMessage.argtypes = [ctypes.POINTER(wt.MSG)]
+u32.DispatchMessageW.argtypes = [ctypes.POINTER(wt.MSG)]
+u32.DispatchMessageW.restype = LRESULT
+u32.PostQuitMessage.argtypes = [ctypes.c_int]
+u32.PostQuitMessage.restype = None
+u32.PostThreadMessageW.restype = wt.BOOL
+u32.UnhookWindowsHookEx.argtypes = [wt.HANDLE]
+u32.UnhookWindowsHookEx.restype = wt.BOOL
+u32.DestroyWindow.argtypes = [wt.HWND]
+u32.DestroyWindow.restype = wt.BOOL
+u32.UnregisterClassW.argtypes = [wt.LPCWSTR, wt.HINSTANCE]
+u32.UnregisterClassW.restype = wt.BOOL
+u32.RegisterRawInputDevices.restype = wt.BOOL
+u32.ClipCursor.restype = wt.BOOL
 
 
 class KBD(ctypes.Structure):
@@ -43,6 +64,15 @@ class WNDCLASSEXW(ctypes.Structure):
                 ("cbClsExtra", ctypes.c_int), ("cbWndExtra", ctypes.c_int), ("hInstance", wt.HINSTANCE),
                 ("hIcon", wt.HICON), ("hCursor", wt.HANDLE), ("hbrBackground", wt.HBRUSH),
                 ("lpszMenuName", wt.LPCWSTR), ("lpszClassName", wt.LPCWSTR), ("hIconSm", wt.HICON)]
+
+
+u32.RegisterClassExW.argtypes = [ctypes.POINTER(WNDCLASSEXW)]
+u32.RegisterClassExW.restype = wt.WORD
+
+
+class RAWINPUTHEADER(ctypes.Structure):
+    _fields_ = [("dwType", wt.DWORD), ("dwSize", wt.DWORD),
+                ("hDevice", wt.HANDLE), ("wParam", wt.WPARAM)]
 
 
 class RAWINPUTDEVICE(ctypes.Structure):
