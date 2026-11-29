@@ -17,6 +17,7 @@ const aimFields: { key: Exclude<keyof Aim, 'invert_y'>; label: string; step: num
   { key: 'deadzone', label: 'Deadzone compensation (0–0.9)', step: 0.01 },
   { key: 'curve', label: 'Response curve', step: 0.05 },
   { key: 'smoothing_ms', label: 'Smoothing (ms)', step: 0.5 },
+  { key: 'window_ms', label: 'Mouse sample window / idle release (ms)', step: 1 },
 ]
 function setControl(binding: Binding, event: Event) {
   const value = (event.target as HTMLSelectElement).value

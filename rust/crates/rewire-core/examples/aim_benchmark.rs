@@ -1,7 +1,7 @@
 //! Synthetic computation benchmark only, not Windows or Remote Play latency.
 use rewire_core::aim::{Aim, AimSettings};
 use std::hint::black_box;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 fn main() {
     let mut aim = Aim::default();
@@ -11,8 +11,9 @@ fn main() {
         let dx = i % 17 - 8;
         let dy = i % 13 - 6;
         let start = Instant::now();
-        aim.feed(black_box(dx), black_box(dy));
-        black_box(aim.tick(0.004, settings));
+        let at = Duration::from_millis(i as u64 * 4);
+        aim.feed(at, black_box(dx), black_box(dy), settings);
+        black_box(aim.tick(at, settings));
         durations.push(start.elapsed().as_nanos());
     }
     durations.sort_unstable();

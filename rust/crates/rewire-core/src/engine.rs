@@ -4,6 +4,7 @@ use crate::aim::Aim;
 use crate::controller::{ControllerOutput, ControllerReport, Stick};
 use crate::mapping::{Input, Mapper};
 use crate::profile::Profile;
+use std::time::Duration;
 
 #[derive(Debug, Clone, Copy)]
 pub enum InputEvent {
@@ -34,7 +35,7 @@ impl Engine {
     }
 
     /// Button transitions are reported immediately; motion is consumed by tick.
-    pub fn handle(&mut self, event: InputEvent) -> Option<ControllerReport> {
+    pub fn handle(&mut self, event: InputEvent, at: Duration) -> Option<ControllerReport> {
         match event {
             InputEvent::Activation(state) => {
                 if state != self.state {
@@ -50,23 +51,23 @@ impl Engine {
                 Some(self.report())
             }
             InputEvent::Motion(dx, dy) if self.state == ActivationState::Active => {
-                self.aim.feed(dx, dy);
+                self.aim.feed(at, dx, dy, self.profile.aim);
                 None
             }
             _ => None,
         }
     }
 
-    pub fn tick(&mut self, seconds: f32) -> ControllerReport {
+    pub fn tick(&mut self, now: Duration) -> ControllerReport {
         if self.state == ActivationState::Active {
-            self.right = self.aim.tick(seconds, self.profile.aim);
+            self.right = self.aim.tick(now, self.profile.aim);
         }
         self.report()
     }
 
     /// Profile replacement is allowed only while disarmed and with cleared input.
     pub fn replace_profile(&mut self, profile: Profile) -> ControllerReport {
-        self.handle(InputEvent::Activation(ActivationState::Disarmed));
+        self.handle(InputEvent::Activation(ActivationState::Disarmed), Duration::ZERO);
         self.profile = profile;
         self.mapper.clear();
         self.aim.clear();
@@ -121,9 +122,9 @@ mod tests {
     fn short_press_and_release_produce_distinct_reports_before_tick() {
         let mut engine = Engine::new(Profile::generic());
         let mut out = Publisher::new(Output::default());
-        engine.handle(InputEvent::Activation(ActivationState::Active));
+        engine.handle(InputEvent::Activation(ActivationState::Active), Duration::ZERO);
         for down in [true, false] {
-            out.publish(engine.handle(InputEvent::Button(Input::Key(0x20), down)).unwrap()).unwrap();
+            out.publish(engine.handle(InputEvent::Button(Input::Key(0x20), down), Duration::ZERO).unwrap()).unwrap();
         }
         let reports = out.into_inner().reports;
         assert!(reports[0].buttons.contains(Button::South));
@@ -133,24 +134,24 @@ mod tests {
     #[test]
     fn focus_loss_clears_every_transient_input() {
         let mut engine = Engine::new(Profile::generic());
-        engine.handle(InputEvent::Activation(ActivationState::Active));
-        engine.handle(InputEvent::Button(Input::Key(0x57), true));
-        engine.handle(InputEvent::Motion(50, -10));
-        assert_ne!(engine.tick(0.004), ControllerReport::default());
-        assert_eq!(engine.handle(InputEvent::Activation(ActivationState::ArmedAway)),
+        engine.handle(InputEvent::Activation(ActivationState::Active), Duration::ZERO);
+        engine.handle(InputEvent::Button(Input::Key(0x57), true), Duration::ZERO);
+        engine.handle(InputEvent::Motion(50, -10), Duration::ZERO);
+        assert_ne!(engine.tick(Duration::from_millis(4)), ControllerReport::default());
+        assert_eq!(engine.handle(InputEvent::Activation(ActivationState::ArmedAway), Duration::ZERO),
             Some(ControllerReport::default()));
-        engine.handle(InputEvent::Activation(ActivationState::Active));
-        assert_eq!(engine.tick(0.004), ControllerReport::default());
+        engine.handle(InputEvent::Activation(ActivationState::Active), Duration::ZERO);
+        assert_eq!(engine.tick(Duration::from_millis(4)), ControllerReport::default());
     }
 
     #[test]
     fn replacing_profile_disarms_and_never_reinterprets_held_key() {
         let mut engine = Engine::new(Profile::generic());
-        engine.handle(InputEvent::Activation(ActivationState::Active));
-        engine.handle(InputEvent::Button(Input::Key(0x20), true));
+        engine.handle(InputEvent::Activation(ActivationState::Active), Duration::ZERO);
+        engine.handle(InputEvent::Button(Input::Key(0x20), true), Duration::ZERO);
         assert_eq!(engine.replace_profile(Profile::generic()), ControllerReport::default());
         assert_eq!(engine.state(), ActivationState::Disarmed);
-        engine.handle(InputEvent::Activation(ActivationState::Active));
+        engine.handle(InputEvent::Activation(ActivationState::Active), Duration::ZERO);
         assert_eq!(engine.report(), ControllerReport::default());
     }
 

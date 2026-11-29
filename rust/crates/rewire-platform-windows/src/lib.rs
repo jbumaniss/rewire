@@ -5,4 +5,5 @@
 pub mod capture;
 #[cfg(windows)]
 pub mod hidmaestro;
+#[cfg(any(windows, test))]
 mod report_wire;

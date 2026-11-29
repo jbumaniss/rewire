@@ -1,6 +1,7 @@
 //! VGT-owned bridge protocol, independent of any driver ABI.
 use rewire_core::controller::{Button, ControllerReport};
 
+#[cfg(windows)]
 pub(crate) const PROTOCOL: &str = "VGT/1";
 pub(crate) const BUTTON_ORDER: [Button; 15] = [
     Button::South, Button::East, Button::West, Button::North,

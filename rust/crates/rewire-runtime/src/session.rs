@@ -130,9 +130,9 @@ fn run(profile: Profile, hotkey: u16, hz: u16, stop: Arc<AtomicBool>,
         stats.report(engine.state(), engine.report());
         *shared.lock().unwrap_or_else(|e| e.into_inner()) = stats.clone();
         let interval = Duration::from_secs_f64(1.0 / f64::from(hz));
-        let mut last_tick = Instant::now();
-        let mut next_tick = last_tick + interval;
-        let mut next_snapshot = last_tick + Duration::from_millis(50);
+        let origin = Instant::now();
+        let mut next_tick = origin + interval;
+        let mut next_snapshot = origin + Duration::from_millis(50);
         let mut pending_motion: Option<Instant> = None;
         while !stop.load(Ordering::Acquire) {
             if failed.load(Ordering::Acquire) {
@@ -161,7 +161,7 @@ fn run(profile: Profile, hotkey: u16, hz: u16, stop: Arc<AtomicBool>,
                         InputEvent::Activation(_) => { pending_motion = None; }
                         _ => {}
                     }
-                    if let Some(report) = engine.handle(message.event)
+                    if let Some(report) = engine.handle(message.event, message.at.saturating_duration_since(origin))
                         && publisher.publish(report).map_err(|e| e.to_string())?
                     {
                         stats.changed_reports += 1;
@@ -174,10 +174,8 @@ fn run(profile: Profile, hotkey: u16, hz: u16, stop: Arc<AtomicBool>,
             }
             let now = Instant::now();
             if now >= next_tick {
-                let elapsed = now.duration_since(last_tick).as_secs_f32();
-                last_tick = now;
                 next_tick = now + interval;
-                if publisher.publish(engine.tick(elapsed)).map_err(|e| e.to_string())? {
+                if publisher.publish(engine.tick(now.saturating_duration_since(origin))).map_err(|e| e.to_string())? {
                     stats.changed_reports += 1;
                     if let Some(at) = pending_motion {
                         stats.worst_input_to_report_ms = stats.worst_input_to_report_ms

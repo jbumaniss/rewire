@@ -1,8 +1,13 @@
-//! Mouse velocity to stick translation. Calibration is user data.
+//! Time-based velocity estimation; independent of controller report frequency.
 use crate::controller::Stick;
 use serde::{Deserialize, Serialize};
+use std::collections::VecDeque;
+use std::time::Duration;
+
+const DEFAULT_WINDOW_MS: f32 = 16.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct AimSettings {
     pub horizontal: f32,
     pub vertical: f32,
@@ -10,13 +15,17 @@ pub struct AimSettings {
     pub deadzone: f32,
     pub curve: f32,
     pub smoothing_ms: f32,
+    pub window_ms: f32,
     pub invert_y: bool,
 }
 
 impl Default for AimSettings {
     fn default() -> Self {
-        Self { horizontal: 1.0, vertical: 1.0, full_scale_cps: 12000.0,
-            deadzone: 0.0, curve: 1.0, smoothing_ms: 4.0, invert_y: false }
+        Self {
+            horizontal: 1.0, vertical: 1.0, full_scale_cps: 12000.0,
+            deadzone: 0.0, curve: 1.0, smoothing_ms: 4.0,
+            window_ms: DEFAULT_WINDOW_MS, invert_y: false,
+        }
     }
 }
 
@@ -28,52 +37,86 @@ impl AimSettings {
             && (0.0..=0.9).contains(&self.deadzone)
             && (0.2..=5.0).contains(&self.curve)
             && (0.0..=100.0).contains(&self.smoothing_ms)
+            && (2.0..=60.0).contains(&self.window_ms)
+    }
+}
+
+/// One direction of recent counts. Reset on reversal, so a previous stroke
+/// cannot delay or cancel a new stroke in the opposite direction.
+#[derive(Default)]
+struct Axis {
+    samples: VecDeque<(Duration, i32)>,
+    sum: i64,
+    filtered: f32,
+}
+
+impl Axis {
+    fn expire(&mut self, now: Duration, window: Duration) {
+        while self.samples.front().is_some_and(|(at, _)| now.saturating_sub(*at) >= window) {
+            if let Some((_, count)) = self.samples.pop_front() {
+                self.sum -= i64::from(count);
+            }
+        }
+        if self.samples.is_empty() {
+            self.sum = 0;
+            self.filtered = 0.0;
+        }
+    }
+
+    fn feed(&mut self, at: Duration, count: i32, window: Duration) {
+        if count == 0 { return; }
+        self.expire(at, window);
+        if self.sum.signum() != 0 && self.sum.signum() != i64::from(count.signum()) {
+            *self = Self::default();
+        }
+        // The runtime supplies monotonically ordered timestamps.
+        let at = self.samples.back().map_or(at, |(last, _)| at.max(*last));
+        self.samples.push_back((at, count));
+        self.sum += i64::from(count);
+    }
+
+    fn velocity(&mut self, now: Duration, window: Duration, alpha: f32) -> f32 {
+        self.expire(now, window);
+        if self.samples.is_empty() { return 0.0; }
+        let target = self.sum as f32 / window.as_secs_f32();
+        self.filtered += (target - self.filtered) * alpha;
+        self.filtered
     }
 }
 
 #[derive(Default)]
 pub struct Aim {
-    x: i64,
-    y: i64,
-    vx: f32,
-    vy: f32,
+    x: Axis,
+    y: Axis,
+    last_tick: Option<Duration>,
 }
 
 impl Aim {
-    pub fn feed(&mut self, dx: i32, dy: i32) {
-        self.x = self.x.saturating_add(i64::from(dx));
-        self.y = self.y.saturating_add(i64::from(dy));
+    pub fn feed(&mut self, at: Duration, dx: i32, dy: i32, settings: AimSettings) {
+        if !settings.valid() { self.clear(); return; }
+        let window = Duration::from_secs_f32(settings.window_ms / 1000.0);
+        self.x.feed(at, dx, window);
+        self.y.feed(at, dy, window);
     }
 
-    pub fn clear(&mut self) {
-        *self = Self::default();
-    }
+    pub fn clear(&mut self) { *self = Self::default(); }
 
-    /// Consume only counts accumulated since the last tick. No motion debt.
-    /// A no-count tick returns neutral; smoothing affects moving samples only.
-    pub fn tick(&mut self, seconds: f32, settings: AimSettings) -> Stick {
-        let (x, y) = (std::mem::take(&mut self.x), std::mem::take(&mut self.y));
-        if !settings.valid() || !seconds.is_finite() || seconds <= 0.0
-            || seconds > 0.1 || (x == 0 && y == 0)
-        {
-            self.clear();
-            return Stick::default();
-        }
-        let vx = x as f32 / seconds;
-        let vy = y as f32 / seconds;
-        let alpha = if settings.smoothing_ms == 0.0 { 1.0 }
-            else { -(-seconds * 1000.0 / settings.smoothing_ms).exp_m1() };
-        // A reversal must not continue commanding the previous direction.
-        if vx * self.vx <= 0.0 { self.vx = 0.0; }
-        if vy * self.vy <= 0.0 { self.vy = 0.0; }
-        self.vx += (vx - self.vx) * alpha;
-        self.vy += (vy - self.vy) * alpha;
-        let x = self.vx * settings.horizontal / settings.full_scale_cps;
-        let y = self.vy * settings.vertical / settings.full_scale_cps;
+    /// Keep recent motion across output ticks, including ticks with no new
+    /// input packet. Expire it by input time, not the output scheduler.
+    pub fn tick(&mut self, now: Duration, settings: AimSettings) -> Stick {
+        if !settings.valid() { self.clear(); return Stick::default(); }
+        let window = Duration::from_secs_f32(settings.window_ms / 1000.0);
+        let elapsed = self.last_tick.replace(now)
+            .map_or(window, |last| now.saturating_sub(last));
+        let alpha = if settings.smoothing_ms == 0.0 { 1.0 } else {
+            -(-elapsed.as_secs_f32() * 1000.0 / settings.smoothing_ms).exp_m1()
+        };
+        let x = self.x.velocity(now, window, alpha) * settings.horizontal / settings.full_scale_cps;
+        let y = self.y.velocity(now, window, alpha) * settings.vertical / settings.full_scale_cps;
         let length = x.hypot(y);
-        if length == 0.0 || !length.is_finite() {
-            return Stick::default();
-        }
+        if length == 0.0 || !length.is_finite() { return Stick::default(); }
+        // Optional calibrated anti-deadzone intentionally has a jump at zero.
+        // It is disabled by default; no game-specific value is assumed.
         let tilt = settings.deadzone + (1.0 - settings.deadzone) * length.min(1.0).powf(settings.curve);
         Stick::new(x / length * tilt, y / length * tilt * if settings.invert_y { 1.0 } else { -1.0 })
     }
@@ -82,32 +125,67 @@ impl Aim {
 #[cfg(test)]
 mod tests {
     use super::*;
+    fn ms(value: u64) -> Duration { Duration::from_millis(value) }
+    fn linear() -> AimSettings { AimSettings { smoothing_ms: 0.0, ..Default::default() } }
+
     #[test]
-    fn small_counts_are_preserved_without_implicit_deadzone() {
+    fn retains_small_counts_until_time_window_expires() {
         let mut aim = Aim::default();
-        aim.feed(1, 0);
-        let settings = AimSettings { smoothing_ms: 0.0, ..Default::default() };
-        let stick = aim.tick(0.01, settings);
-        assert!(stick.x() > 0.0 && stick.x() < 0.01);
-        assert_eq!(aim.tick(0.01, settings), Stick::default());
+        aim.feed(ms(0), 1, 0, linear());
+        let first = aim.tick(ms(1), linear());
+        assert!(first.x() > 0.0 && first.x() < 0.01);
+        assert_eq!(aim.tick(ms(8), linear()), first);
+        assert_eq!(aim.tick(ms(16), linear()), Stick::default());
     }
+
+    #[test]
+    fn slow_mouse_does_not_pulse_neutral_at_fast_output_rate() {
+        let mut aim = Aim::default();
+        for t in 0..80 {
+            if t % 8 == 0 { aim.feed(ms(t), 8, 0, linear()); }
+            assert!(aim.tick(ms(t), linear()).x() > 0.0);
+        }
+        assert_eq!(aim.tick(ms(88), linear()), Stick::default());
+    }
+
+    #[test]
+    fn steady_velocity_is_independent_of_input_and_output_frequency() {
+        fn measure(mouse_ms: u64, output_ms: u64) -> Stick {
+            let mut aim = Aim::default();
+            for t in 0..=80 {
+                if t % mouse_ms == 0 {
+                    aim.feed(ms(t), mouse_ms as i32, 0, linear());
+                }
+                if t % output_ms == 0 { aim.tick(ms(t), linear()); }
+            }
+            aim.tick(ms(80), linear())
+        }
+        let fast = measure(1, 1).x();
+        for output in [1, 4, 8] {
+            assert!((fast - measure(8, output).x()).abs() < 0.000001);
+        }
+    }
+
     #[test]
     fn direction_reversal_and_reset_do_not_replay_old_motion() {
         let mut aim = Aim::default();
-        aim.feed(100, 10);
-        assert!(aim.tick(0.004, AimSettings::default()).x() > 0.0);
-        aim.feed(-1, 0);
-        assert!(aim.tick(0.004, AimSettings::default()).x() < 0.0);
-        aim.feed(20, 0);
+        let settings = AimSettings::default();
+        aim.feed(ms(0), 100, 10, settings);
+        assert!(aim.tick(ms(1), settings).x() > 0.0);
+        aim.feed(ms(2), -1, 0, settings);
+        assert!(aim.tick(ms(3), settings).x() < 0.0);
         aim.clear();
-        assert_eq!(aim.tick(0.004, AimSettings::default()), Stick::default());
+        assert_eq!(aim.tick(ms(4), settings), Stick::default());
     }
+
     #[test]
-    fn large_diagonal_is_bounded() {
+    fn large_diagonal_is_bounded_and_inversion_is_explicit() {
         let mut aim = Aim::default();
-        aim.feed(100000, 100000);
-        let stick = aim.tick(0.004, AimSettings::default());
+        aim.feed(ms(0), 100000, 100000, linear());
+        let stick = aim.tick(ms(1), linear());
         assert!((stick.x().hypot(stick.y()) - 1.0).abs() < 0.00001);
         assert!(stick.y() < 0.0);
+        let inverted = AimSettings { invert_y: true, ..linear() };
+        assert!(aim.tick(ms(2), inverted).y() > 0.0);
     }
 }
