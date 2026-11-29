@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Rewire Native",
+  "productName": "Virtual Gamepad Translator",
   "version": "0.1.0",
-  "identifier": "local.rewire.native",
+  "identifier": "local.vgt.desktop",
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://127.0.0.1:1420",
@@ -13,7 +13,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "Rewire Native",
+        "title": "Virtual Gamepad Translator",
         "width": 1080,
         "height": 820,
         "minWidth": 760,

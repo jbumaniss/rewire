@@ -1,3 +1,4 @@
+using HIDMaestro;
 using System.Security.Principal;
 using System.Text;
 
@@ -10,6 +11,16 @@ try
     using var identity = WindowsIdentity.GetCurrent();
     if (!new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator))
         throw new InvalidOperationException("HIDMaestro controller creation requires an elevated headless console. No automatic elevation.");
+
+    if (args is ["--install-driver"])
+    {
+        using var context = new HMContext(HMBackend.Umdf2);
+        context.InstallDriver();
+        output.WriteLine("HIDMaestro driver installation requested successfully.");
+        return 0;
+    }
+    if (args.Length != 0)
+        throw new ArgumentException("Only --install-driver is supported.");
 
     using (var session = new ControllerSession())
     {

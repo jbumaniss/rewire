@@ -1,36 +1,45 @@
-# Rewire Native — personal prototype
+# Virtual Gamepad Translator — native prototype
 
-Universal Windows keyboard/mouse-to-Xbox controller mapper. GTA VI is the first acceptance case, not embedded logic. Existing Python code is a separate reference and rollback path; do not start both apps at once.
+Generic Windows x64 keyboard/mouse-to-Xbox mapping. HIDMaestro 2.4.1 official SDK; Rust owns all input processing. No retired ViGEm dependency in the native runtime. No game logic.
 
-## Prerequisites
+## Build prerequisites
 
-- Windows x64, existing working ViGEmBus driver (no reinstall).
-- Rust stable MSVC toolchain and Microsoft C++ Build Tools / Windows SDK.
-- Only for desktop: Node 22 and WebView2. See [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/).
+- Windows x64, Rust MSVC toolchain (pinned in rust-toolchain.toml), Microsoft C++ Build Tools / Windows SDK.
+- .NET 10 SDK and the official HIDMaestro 2.4.1 SDK DLL with UMDF2 payload. Obtain from [the upstream project](https://github.com/hifihedgehog/HIDMaestro/releases); do not use a legacy community wrapper.
+- Optional unprivileged profile editor: Node 26, WebView2 and [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/).
 
-## First build, from rust/
+From this directory, generate genuine lockfiles and check source before running anything:
 
 ```powershell
 cargo generate-lockfile
 cargo fmt --all
 cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo test --workspace --locked
-cargo run --locked -p rewire-probe
+.\scripts\build-native.ps1 -SdkDll 'C:\path\to\official\HIDMaestro.Core.dll'
 ```
 
-Open `joy.cpl` and inspect the virtual controller, then issue a manual `a`, `left`, `right` or `trigger` command in the probe. Each returns to neutral after a second. Enter `quit`. Do not use the probe during a game. Resolve any failure before running the mapper.
+Build does not install drivers. Inspect upstream requirements before driver setup. The SDK uses UMDF2 and may manage its own driver packages/certificate. No test-signing or security-policy bypass is required or recommended. Close the Python mapper first, leave its existing driver installed.
 
-## Play
+## First hardware check
+
+In an explicitly elevated PowerShell (not the desktop WebView), from rust/:
 
 ```powershell
-cargo run --release --locked -p rewire-runtime
+.\target\release\vgt-hidmaestro.exe --install-driver
+.\target\release\rewire-probe.exe
 ```
 
-A separate `%LOCALAPPDATA%\RewireNative\profiles.json` is created on first launch; existing Python config is never changed. Focus your Remote Play window and press F10. Alt+Tab neutralizes output; return to the bound window to resume or press F10 again to disarm. Press Enter in the mapper console to stop. If cursor confinement causes trouble, Ctrl+Alt+Del then Esc is the Windows emergency escape; stop the mapper.
+Driver install is explicit. SDK may still manage updates during creation. Check joy.cpl and XInput: enter a, left, right, trigger and quit. Check signs, release and unplug. Stop if any gate fails.
 
-Default generic bindings: WASD left stick, mouse right stick, left/right mouse buttons RT/LT, X/Z RT/LT, Space A, E B, R X, F Y, Q/G shoulders, Shift/C stick clicks, Esc/Tab Menu/View, arrow keys D-pad. All are editable, not game actions. No vehicle/walking switches. Mouse calibration defaults are provisional.
+## Headless mapper
 
-## Desktop (optional)
+```powershell
+.\target\release\rewire-runtime.exe
+```
+
+Settings: `%LOCALAPPDATA%\VirtualGamepadTranslator\profiles.json`. F10 binds/disarms the focused Remote Play window; Alt+Tab is intended to release output. Enter in the console to stop. Existing Python settings are untouched. Only one native session per Windows user; stop before restarting. The generic profile maps physical controls to Xbox controls, not game actions. Mouse window and sensitivity defaults are provisional.
+
+## Profile editor (optional)
 
 ```powershell
 cd desktop
@@ -38,8 +47,6 @@ npm install
 npm run native:dev
 ```
 
-Create, duplicate, rename and select profiles; edit bindings and mouse parameters. Stop the session before changes, save, start, and re-arm. The GUI does not process mouse motion. For local executable builds, from rust/ use `./scripts/build-native.ps1` or `./scripts/build-native.ps1 -Desktop`. No installer or driver changes.
+Run without administrator privileges. Save profiles, then start the headless mapper separately. Stop and restart to apply changes. Integrated start/stop and live preview are deferred until the privilege boundary is designed and verified. No extra driver or UI dependencies are introduced into the Rust translator.
 
-Synthetic compute benchmark: `cargo run --release --locked -p rewire-core --example aim_benchmark`. It is not a hardware latency benchmark.
-
-First build must generate the real Cargo/npm lockfiles and format Rust source. Commit those results before enforcing reproducible builds. See [architecture](../docs/rust/architecture.md), [dependency decisions](../docs/rust/dependencies.md), [migration plan](../docs/rust/migration-plan.md), and [verification ledger](../docs/rust/verification.md). No compile, CI pass or gameplay result has been established yet.
+See [verification ledger](../docs/rust/verification.md), [dependency decisions](../docs/rust/dependencies.md) and [driver decision](../docs/rust/driver-decision.md). Build, driver behavior and gameplay remain unverified. Commit generated Cargo/npm lockfiles and formatter output after actual resolution.

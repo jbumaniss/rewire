@@ -91,6 +91,40 @@ impl Settings {
         self.active().ok_or("Invalid active profile")?;
         Ok(())
     }
+    /// Mutate the profile collection only after validating the resulting draft.
+    pub fn copy_active_profile(&mut self, blank: bool) -> Result<(), &'static str> {
+        self.validate()?;
+        let id = self.profiles.iter().map(|p| p.id).max().unwrap_or_default()
+            .checked_add(1).ok_or("Profile IDs exhausted")?;
+        let mut profile = if blank { Profile::generic() } else {
+            self.active().ok_or("No active profile")?.clone()
+        };
+        profile.id = id;
+        if blank {
+            profile.name = "New profile".into();
+            profile.bindings.clear();
+        } else {
+            profile.name = format!("{} copy", profile.name.chars().take(95).collect::<String>());
+        }
+        let mut draft = self.clone();
+        draft.profiles.push(profile);
+        draft.active_profile = id;
+        draft.validate()?;
+        *self = draft;
+        Ok(())
+    }
+
+    pub fn remove_active_profile(&mut self) -> Result<(), &'static str> {
+        self.validate()?;
+        if self.profiles.len() == 1 { return Err("Keep at least one profile"); }
+        let mut draft = self.clone();
+        draft.profiles.retain(|p| p.id != self.active_profile);
+        draft.active_profile = draft.profiles[0].id;
+        draft.validate()?;
+        *self = draft;
+        Ok(())
+    }
+
     pub fn active(&self) -> Option<&Profile> {
         self.profiles.iter().find(|p| p.id == self.active_profile)
     }
@@ -99,6 +133,20 @@ impl Settings {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn profile_operations_preserve_valid_state() {
+        let mut settings = Settings::default();
+        assert!(settings.remove_active_profile().is_err());
+        settings.copy_active_profile(false).unwrap();
+        assert_eq!(settings.active_profile, 2);
+        assert_eq!(settings.profiles[0].bindings, settings.profiles[1].bindings);
+        settings.copy_active_profile(true).unwrap();
+        assert!(settings.active().unwrap().bindings.is_empty());
+        settings.remove_active_profile().unwrap();
+        assert_eq!(settings.active_profile, 1);
+        assert_eq!(settings.profiles.len(), 2);
+        assert!(settings.validate().is_ok());
+    }
     #[test]
     fn generic_settings_are_valid() { assert!(Settings::default().validate().is_ok()); }
     #[test]

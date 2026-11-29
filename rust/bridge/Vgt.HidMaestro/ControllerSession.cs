@@ -15,6 +15,8 @@ internal sealed class ControllerSession : IDisposable
         context = new HMContext(HMBackend.Umdf2);
         try
         {
+            if (!context.IsDriverInstalled)
+                throw new InvalidOperationException("HIDMaestro driver missing. Run vgt-hidmaestro.exe --install-driver explicitly from an elevated console.");
             context.LoadDefaultProfiles();
             profile = context.GetProfile(ProfileId)
                 ?? throw new InvalidOperationException("Missing official Xbox 360 profile");

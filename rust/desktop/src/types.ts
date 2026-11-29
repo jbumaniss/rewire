@@ -6,6 +6,4 @@ export type Binding = { input: Input; control: Control }
 export type Aim = { horizontal: number; vertical: number; full_scale_cps: number; deadzone: number; curve: number; smoothing_ms: number; window_ms: number; invert_y: boolean }
 export type Profile = { id: number; name: string; bindings: Binding[]; aim: Aim }
 export type Settings = { version: number; active_profile: number; hotkey: number; report_hz: number; profiles: Profile[] }
-export type Snapshot = { phase: string; error: string | null; buttons: Button[]; left: [number, number]; right: [number, number]; triggers: [number, number]; input_events: number; changed_reports: number; worst_input_to_report_ms: number }
-export type Status = { running: boolean; snapshot: Snapshot }
 export const labels: Record<Button, string> = { South: 'A', East: 'B', West: 'X', North: 'Y', LeftShoulder: 'LB', RightShoulder: 'RB', LeftStick: 'LS click', RightStick: 'RS click', Menu: 'Menu', View: 'View', Guide: 'Guide', DpadUp: 'D-pad ↑', DpadDown: 'D-pad ↓', DpadLeft: 'D-pad ←', DpadRight: 'D-pad →' }
