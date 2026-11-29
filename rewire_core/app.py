@@ -2,7 +2,9 @@
 import logging
 import threading
 
-from .config import CFG_PATH
+from .config import CFG_PATH, HERE
+from pathlib import Path
+from .infrastructure.diagnostics import TimingReporter
 from .infrastructure.persistence.json_settings import JsonSettingsRepository
 from .controllers import ControllerSession
 from .engine import Engine
@@ -35,6 +37,7 @@ def main():
     capture = CaptureSession(WindowsInputBackend(eng), eng.on_capture_failure)
     out = threading.Thread(target=eng.loop, daemon=True)
     detection = None
+    reporter = TimingReporter(eng.metrics, Path(HERE) / "timing.log")
     try:
         controllers.start()
         try:
@@ -51,7 +54,7 @@ def main():
             detection.start()
         except ImportError:
             logging.getLogger(__name__).info("Optional vehicle detection unavailable")
-        threading.Thread(target=eng.watch_puppet, daemon=True).start()
+        reporter.start()
         App(eng, repository).root.mainloop()
     finally:
         eng.running = False
@@ -65,4 +68,5 @@ def main():
                 out.join(timeout=1)
             if detection is not None:
                 detection.stop()
+            reporter.stop()
             controllers.stop()

@@ -103,9 +103,7 @@ The quick way: run `install.bat` (it does all of this). By hand:
 | **F10** | Bind the focused window / disarm |
 | **Alt+Tab** | Leave. Everything is released and your cursor comes back |
 | **Caps Lock** | Switch between the on-foot and driving layouts by hand (it also switches by itself) |
-| **F7** | First-person trick, in the driver's seat: phone up, close it, then spam the touchpad (needs Touch Pad Button set to Camera in GTA's settings) |
 | **V** | Special ability (both sticks clicked) |
-| **Ctrl+F8 / Ctrl+F9** | Aim tests for tuning: stand still and keep your hands off for ~30 s. Results go to `calib.log` |
 | **Ctrl+Alt+Del, then Esc** | Emergency: frees the cursor whatever happens |
 
 > Without HidHide, unplug your real controller while you play: most Remote Play apps only listen to one pad.

@@ -1,7 +1,6 @@
 """Runtime coordinator for input, focus, gamepad output and game layout."""
 import ctypes
 import ctypes.wintypes as wt
-import json
 import logging
 import math
 import os
@@ -11,6 +10,7 @@ import time
 import traceback
 
 from .application.controller_output import ControllerOutput
+from .application.diagnostics import TimingMetrics
 from .domain.controller_state import ControllerState
 from .domain.settings import Settings
 from .domain.input_state import InputState
@@ -19,7 +19,7 @@ from .activation import WindowActivation
 from .aim import Aim
 from .config import HERE
 from .controllers import RealPad
-from .mappings import BUTTON_TARGETS, VK, VK_NAME
+from .mappings import VK, VK_NAME
 from .win32 import u32, foreground_window, key_pressed, hide_point
 
 class Engine:
@@ -35,20 +35,15 @@ class Engine:
         self.inputs = InputState()
         self.capture_failed = threading.Event()
         self.aim = Aim()
-        self.seen = 0.0
+        self.metrics = TimingMetrics()
         self.steer = 0.0
         self.eyes = False
         self.detection_generation = 0
         self.eyes_hold = 0.0
         self.hwnd = None
         self.controller_state = ControllerState()
-        self.calib = None          # F9 test pattern: [(start, end, stick x)]
-        self.swipe = None          # F8 swipe test: [(start, end, counts/s, ramp_ms)]
-        self.puppet = None         # puppet.json: inputs Claude holds until a set time
-        self.macro = None          # F7 first-person trick: [(start, end, button)]     # PS buttons pressed right now (for the controller drawing)
         self.combo_t = 0.0         # when a both-sticks key (V) went down: let go of L3/R3 first, then press both together
         self.wake = threading.Event()   # input arrived: send it now, don't wait for the next tick
-        self.stat = [0, 0.0, 0.0, 0]    # mouse events, worst event->output delay, worst tick gap, ticks
         self.error = False
         self.running = True
         self.rebuild_maps()
@@ -77,20 +72,6 @@ class Engine:
         self.mode = "drive" if self.mode == "foot" else "foot"
         self.eyes_hold = time.perf_counter() + 2.5
         self.detection_generation += 1
-
-    def watch_puppet(self):
-        path, seen = os.path.join(HERE, "puppet.json"), 0.0
-        while self.running:
-            time.sleep(0.02)
-            try:
-                m = os.path.getmtime(path)
-                if m != seen:
-                    seen = m
-                    with open(path, encoding="utf-8") as f:
-                        self.puppet = json.load(f)
-                    self.wake.set()
-            except (OSError, ValueError):
-                pass
 
     def detection_target(self):
         with self.lock:
@@ -148,68 +129,12 @@ class Engine:
         self.wake.set()
         logging.getLogger(__name__).error("Input capture failed", exc_info=exc)
 
-    def start_first_person(self):
-        """The GTA 6 first-person glitch, typed for you: phone up, then put it away with Circle
-        while spamming the touchpad (set to Camera in Settings > Controller). Press again if the
-        view changed when the phone closed: that means it missed."""
-        now = time.perf_counter()
-        steps = [(now, now + 0.15, "DUP")]          # phone up
-        c = now + 1.0
-        steps.append((c, c + 0.08, "CIRCLE"))       # put it away...
-        t = c + 0.09                                # ...THEN spam the touchpad (Camera); a press while
-        while t < c + 1.4:                          # the phone is still up does something else
-            steps.append((t, t + 0.05, "TOUCHPAD")); t += 0.1
-        self.macro = steps
-        self.wake.set()
-
-    def start_swipe(self):
-        """The same mouse movement at three speeds, each with the ramp fix off then on, left then
-        right. If the fix works, every swipe turns the camera the same amount."""
-        full = 6000.0 / max(self.settings.aim.sensitivity, 0.05)
-        counts = 0.32 * full                 # one swipe = 0.32 s of full tilt worth of turn
-        t = time.perf_counter() + 1.0
-        steps = []
-        for dur in (0.4, 0.8, 1.6):
-            for ramp in (0.0, 650.0):
-                for sign in (1, -1):
-                    steps.append((t, t + dur, sign * counts / dur, ramp)); t += dur + 1.3
-        self.swipe = steps
-        with open(os.path.join(HERE, "calib.log"), "a", encoding="utf-8") as f:
-            off = time.time() - time.perf_counter()
-            f.write("swipe\n" + "".join(f"{a + off:.4f} {b + off:.4f} {v:+.1f} {r:.0f}\n" for a, b, v, r in steps))
-
-    def start_calib(self):
-        """Holds the right stick at known tilts, left then right so you end up facing the same way,
-        and writes when each one started. A frame grabber records the camera; together they show
-        the game's deadzone, its speed for each tilt, and how long it takes to speed up."""
-        t = time.perf_counter() + 1.0
-        steps = []
-        for d in (0.12, 0.18, 0.24, 0.30, 0.36, 0.45, 0.55, 0.70, 0.85, 1.0):
-            for sign in (1, -1):
-                steps.append((t, t + 0.9, sign * d)); t += 1.5
-        self.calib = steps
-        with open(os.path.join(HERE, "calib.log"), "a", encoding="utf-8") as f:
-            off = time.time() - time.perf_counter()
-            f.write("start\n" + "".join(f"{a + off:.4f} {b + off:.4f} {d:+.2f}\n" for a, b, d in steps))
-
     def on_key(self, vk, down, alt):
         if self.capture_failed.is_set():
             return False
         if vk == self.toggle_vk:
             # Independent polling works even when the streaming client consumes the hotkey.
             return False
-        if vk == 0x76 and self.live:  # F7: the first-person trick (in the driver's seat)
-            if down and not self.macro:
-                self.start_first_person()
-            return True
-        if vk == 0x77 and self.live and u32.GetKeyState(0x11) < 0:  # F8: swipe test (stand still, hands off, ~30 s)
-            if down and not self.swipe:
-                self.start_swipe()
-            return True
-        if vk == 0x78 and self.live and u32.GetKeyState(0x11) < 0:  # F9: measure how the game turns the camera (stand still, don't touch)
-            if down and not self.calib:
-                self.start_calib()
-            return True
         name = VK_NAME.get(vk)
         # Preserve ownership while keeping new Alt shortcuts in Windows.
         return self._press(name, down, passthrough=alt) if name else False
@@ -220,10 +145,11 @@ class Engine:
         return self._press(name, down, allow_unbound=True)
 
     def on_raw(self, dx, dy):
+        now = time.perf_counter()
         with self.lock:
             if self.live and not self.capture_failed.is_set():
-                self.aim.feed(time.perf_counter(), dx, dy)
-                self.stat[0] += 1
+                self.aim.feed(now, dx, dy)
+                self.metrics.input(now)
         self.wake.set()
 
     # -- output loop
@@ -232,7 +158,7 @@ class Engine:
             self.inputs.release_game_inputs()
             self.aim.reset()
             self.steer = 0.0
-            self.calib = self.swipe = self.macro = None
+            self.metrics.reset_pending()
             self.combo_t = 0.0
         self.publish(ControllerState())
 
@@ -247,7 +173,6 @@ class Engine:
     def loop(self):
         ctypes.windll.winmm.timeBeginPeriod(1)
         sys.setswitchinterval(0.0005)   # the window's redraws may not hold this thread up for 5 ms
-        next_stat = time.perf_counter() + 5
         last = time.perf_counter()
         next_fg = 0.0
         clip = None
@@ -285,15 +210,6 @@ class Engine:
                             clip = None
                     dt = max(now - last, 1e-4); last = now
                     self.tick(now, dt)   # always: the real controller passes through even when off
-                    if now >= next_stat:
-                        next_stat = now + 5
-                        with self.lock:
-                            ev, lag, gap, n = self.stat
-                            self.stat = [0, 0.0, 0.0, 0]
-                        if n and ev:   # only while live and the mouse moved
-                            with open(os.path.join(HERE, "timing.log"), "a", encoding="utf-8") as f:
-                                f.write(f"{time.strftime('%H:%M:%S')} mouse {ev / 5:.0f}/s  sent {n / 5:.0f}/s  "
-                                        f"worst wait {lag * 1000:.1f} ms  worst gap {gap * 1000:.1f} ms\n")
                 except Exception:
                     # never keep swallowing input after an error: drop to OFF and log it
                     self.activation.disarm()
@@ -325,23 +241,9 @@ class Engine:
     def tick(self, now, dt):
         with self.lock:
             a = self.settings.aim
-            ramp_ms = 0.0
-            if self.swipe and self.live:
-                for s0, s1, cps, rmp in self.swipe:
-                    if s0 <= now < s1:
-                        self.aim.feed(now, cps * dt, 0.0)
-                    if s0 <= now < s1 + 1.0:
-                        ramp_ms = rmp
-                if now > self.swipe[-1][1] + 1.2:
-                    self.swipe = None
-            bx, by = self.aim.step(now, dt, a, ramp_ms=ramp_ms) if self.live else (0, 0)
-            st = self.stat
-            if self.live:
-                st[3] += 1
-                st[2] = max(st[2], dt)
-                if self.aim.last != self.seen:    # a new mouse event: how long did it wait for us?
-                    st[1] = max(st[1], now - self.aim.last)
-                    self.seen = self.aim.last
+            bx, by = self.aim.step(now, dt, a) if self.live else (0, 0)
+            pending = self.metrics.take_pending()
+            live = self.live
             active = self.inputs.active(now)
             lay = self.layout()
             targets = set()
@@ -368,29 +270,8 @@ class Engine:
             if a.invert_y:
                 by = -by
             rx, ry = bx / 127.0, -by / 127.0
-            if self.calib:
-                rx = ry = 0.0
-                for a0, a1, d in self.calib:
-                    if a0 <= now < a1:
-                        rx = d
-                if now > self.calib[-1][1] + 0.5:
-                    self.calib = None
             lt = 1.0 if "L2" in targets else 0.0
             rt = 1.0 if "R2" in targets else 0.0
-            if self.macro:
-                for a0, a1, b in self.macro:
-                    if a0 <= now < a1:
-                        targets.add(b)
-                if now > self.macro[-1][1]:
-                    self.macro = None
-            pup = self.puppet
-            if self.live and pup and time.time() < pup.get("until", 0):
-                targets |= set(pup.get("buttons", ())) & BUTTON_TARGETS
-                if lx == 0 and ly == 0:
-                    lx, ly = float(pup.get("lx", 0)), float(pup.get("ly", 0))
-                if rx == 0 and ry == 0:
-                    rx, ry = float(pup.get("rx", 0)), float(pup.get("ry", 0))
-                lt, rt = max(lt, float(pup.get("lt", 0))), max(rt, float(pup.get("rt", 0)))
             real = self.real.state
             if real:
                 targets |= real["buttons"]
@@ -408,6 +289,8 @@ class Engine:
                 buttons=frozenset(targets), lx=lx, ly=ly, rx=rx, ry=ry, lt=lt, rt=rt
             )
         self.publish(state)
+        if live:
+            self.metrics.report(time.perf_counter(), pending, dt)
 
     def publish(self, state: ControllerState) -> None:
         self.output.send(state)

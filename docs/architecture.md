@@ -55,3 +55,7 @@ A press originally passed to Windows also retains its ownership until release. A
 ## Vehicle detection
 
 One optional NumPy detector and shared Windows capture adapter replace the two root scripts. Detection runs in a worker; observations are scoped to window and activation generation. Missing frames fall back to manual mode switching. No automatic screenshot saving. Set `"vehicle_detection": false` to disable capture. The old OpenCLIP experiment is now offline-only at `python -m tools.experimental_detect image.png` (optional torch/open_clip_torch/Pillow dependencies). No AI model is loaded in the desktop runtime.
+
+## Diagnostics and experimental tooling
+
+The production runtime no longer polls puppet.json or runs first-person/calibration macros. Passive timing metrics are collected in memory; a dedicated reporter writes timing.log outside the hot path. Worst wait is the oldest unreported local mouse event to report completion, not network or display latency. Run `python -m tools.benchmark_aim` for a synthetic calculation benchmark without Windows drivers. No automated game input is needed.
