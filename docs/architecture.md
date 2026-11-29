@@ -43,3 +43,5 @@ The existing mouse algorithm and gameplay mode behavior remain unchanged.
 ## Settings boundary
 
 `domain/settings.py` owns validated immutable settings and layouts. The composition root loads a snapshot through the JSON repository; the UI creates a replacement snapshot, saves through the repository interface, and applies it under the engine lock. The engine never writes the configuration file or shares mutable layout dictionaries with the UI. Existing version-2 files remain supported; corrupt JSON is backed up, and future schema versions are rejected without overwriting them. The old ramp override is now calibration-only and is not persisted as an active setting. The experimental AI detector remains dormant until its dedicated refactoring step.
+
+Explicit saved layouts are retained, including empty layouts and intentionally unbound keys; the default V ability is added only when constructing default layouts. Invalid fields recover independently, without replacing valid settings.

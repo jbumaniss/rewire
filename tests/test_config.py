@@ -109,3 +109,17 @@ class ConfigTests(unittest.TestCase):
         cfg = self.repository.load()
         self.assertNotIn("V", cfg.layouts["foot"])
         self.assertNotIn("V", cfg.layouts["drive"])
+
+    def test_unbound_ability_and_empty_layout_survive_restart(self):
+        cfg = Settings(console="xbox").with_layout("foot", {}).with_layout("drive", {"W": ("R2",)})
+        self.repository.save(cfg)
+        loaded = self.repository.load()
+        self.assertEqual(loaded, cfg)
+        self.assertNotIn("V", loaded.layouts["drive"])
+        self.assertEqual(dict(loaded.layouts["foot"]), {})
+
+    def test_default_layout_and_unselected_console_round_trip(self):
+        cfg = Settings()
+        self.repository.save(cfg)
+        self.assertEqual(self.repository.load(), cfg)
+        self.assertEqual(cfg.layouts["foot"]["V"], ("L3", "R3"))

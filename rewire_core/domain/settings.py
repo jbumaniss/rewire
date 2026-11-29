@@ -13,6 +13,7 @@ Layout = Mapping[str, tuple[str, ...]]
 MODES = ("foot", "drive")
 CFG_VERSION = 2
 DEFAULT_TOGGLE = "F10"
+DEFAULT_TARGETS = ("veyra_qml_ui.exe",)
 
 
 def _number(value, default, minimum, maximum=None):
@@ -57,7 +58,9 @@ class AimSettings:
 def default_layout(mode: str) -> dict[str, tuple[str, ...]]:
     if mode not in MODES:
         raise ValueError(f"Unknown layout: {mode}")
-    return {key: tuple(values) for key, values in (FOOT if mode == "foot" else DRIVE).items()}
+    layout = {key: tuple(values) for key, values in (FOOT if mode == "foot" else DRIVE).items()}
+    layout.setdefault("V", ("L3", "R3"))
+    return layout
 
 
 def clean_layout(raw, toggle_key: str) -> dict[str, tuple[str, ...]]:
@@ -79,15 +82,6 @@ def clean_layout(raw, toggle_key: str) -> dict[str, tuple[str, ...]]:
     return result
 
 
-def _with_legacy_ability(layout, toggle_key):
-    # Preserve the existing v2 migration, but only while loading, not on every UI edit.
-    if toggle_key != "V" and "V" not in layout and not any(
-        "L3" in values and "R3" in values for values in layout.values()
-    ):
-        layout["V"] = ("L3", "R3")
-    return layout
-
-
 def _valid_window(raw):
     if isinstance(raw, (list, tuple)) and len(raw) == 4 and all(type(v) is int for v in raw):
         if raw[2] > 0 and raw[3] > 0:
@@ -101,9 +95,9 @@ class Settings:
     toggle_key: str = DEFAULT_TOGGLE
     physical_controller: bool = False
     hide_physical_controller: bool = False
-    targets: tuple[str, ...] = ("veyra_qml_ui.exe",)
+    targets: tuple[str, ...] = DEFAULT_TARGETS
     layouts: Mapping[str, Layout] = field(default_factory=lambda: {
-        mode: _with_legacy_ability(default_layout(mode), DEFAULT_TOGGLE) for mode in MODES
+        mode: default_layout(mode) for mode in MODES
     })
     aim: AimSettings = field(default_factory=AimSettings)
     window: tuple[int, int, int, int] | None = None
@@ -121,7 +115,11 @@ class Settings:
             for mode in MODES
         }
         object.__setattr__(self, "layouts", MappingProxyType(frozen))
-        object.__setattr__(self, "targets", tuple(self.targets))
+        targets = self.targets if isinstance(self.targets, (list, tuple)) else ()
+        valid_targets = tuple(dict.fromkeys(t.lower() for t in targets if isinstance(t, str) and t))
+        object.__setattr__(self, "targets", valid_targets or DEFAULT_TARGETS)
+        for name in ("physical_controller", "hide_physical_controller", "auto_switch"):
+            object.__setattr__(self, name, getattr(self, name) is True)
         object.__setattr__(self, "window", _valid_window(self.window))
 
     def with_console(self, console: Console) -> "Settings":
@@ -153,10 +151,10 @@ class Settings:
         if console not in ("ps", "xbox"):
             # Old version-2 files without a console used PlayStation.
             # A new file without a console must still show the console picker.
-            console = "ps" if version == CFG_VERSION and raw else None
+            console = "ps" if version == CFG_VERSION and "console" not in raw else None
         targets = raw.get("targets")
         if not isinstance(targets, list) or not targets or not all(isinstance(t, str) and t for t in targets):
-            targets = ["veyra_qml_ui.exe"]
+            targets = list(DEFAULT_TARGETS)
         layouts = raw.get("layouts")
         if not isinstance(layouts, dict):
             layouts = {}
@@ -165,7 +163,7 @@ class Settings:
             source = layouts.get(mode, default_layout(mode))
             if not isinstance(source, dict):
                 source = default_layout(mode)
-            clean[mode] = _with_legacy_ability(clean_layout(source, toggle), toggle)
+            clean[mode] = clean_layout(source, toggle)
         return cls(
             console=console, toggle_key=toggle,
             physical_controller=raw.get("physical_controller") is True,

@@ -415,7 +415,7 @@ class App:
 
     def _key(self, name, x, y, w, h, row=False):
         c = self.kb
-        reserved = name in RESERVED
+        reserved = name in RESERVED or name == self.eng.settings.toggle_key
         body = rrect(c, x, y, x + w, y + h, 9, fill=BG if reserved else KEY,
                      outline=EDGE if reserved else "", width=1)
         bar = c.create_line(x + 10, y + h - 4, x + w - 10, y + h - 4, fill=KEY, width=3, capstyle="round")
