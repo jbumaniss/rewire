@@ -1,0 +1,10 @@
+[package]
+name = "rewire-probe"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+rewire-core = { path = "../rewire-core" }
+rewire-platform-windows = { path = "../rewire-platform-windows" }

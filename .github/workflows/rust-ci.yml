@@ -22,6 +22,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: rustup show
+      # Bootstrap the lockfile once; commit the generated lockfile before enforcing --locked without this step.
+      - run: cargo generate-lockfile
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rust-lockfile-${{ matrix.os }}
+          path: rust/Cargo.lock
       - run: cargo fmt --all -- --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo test --workspace --locked

@@ -1,10 +1,10 @@
 # Rewire native rewrite — architecture
 
-Status: proposed architecture; only the portable controller and activation foundation is implemented. Python reference: commit `4e384e7982191d5dcfb0954c394b82f7e5083073`. The rewrite must not silently change saved profiles or claim Remote Play compatibility before Windows tests.
+Status: proposed architecture; portable controller and activation foundation plus the first Windows controller probe are implemented. Python reference: commit `4e384e7982191d5dcfb0954c394b82f7e5083073`. The rewrite must not silently change saved profiles or claim Remote Play compatibility before Windows tests.
 
 ## Scope
 
-Windows x64 first. Xbox Remote Play is the initial compatibility gate; DualShock 4 is the next backend. A controller mapper cannot exceed the game's own camera turn-rate limit or eliminate network/display latency. No custom kernel driver, automatic gameplay actions, cloud service, or mandatory Python runtime. Preserve the original license and attribution.
+Personal, non-commercial Windows x64 application; private use is the primary goal. GTA VI is the first gameplay acceptance case, not a runtime dependency. No public distribution or commercial release process is required. Xbox Remote Play is the initial compatibility gate; DualShock 4 is the next backend. A controller mapper cannot exceed the game's own camera turn-rate limit or eliminate network/display latency. No custom kernel driver, automatic gameplay actions, cloud service, or mandatory Python runtime. Preserve the original license and attribution.
 
 The product is a universal keyboard/mouse-to-controller mapper, not a GTA-specific utility. Support multiple named, persistent, user-editable profiles from the first settings implementation. Exactly one profile is active at any time, selected explicitly by the user. A physical input maps to the same controller control regardless of gameplay context. The game interprets that controller control. No car/walking layouts, automatic mode switching, screenshots, image recognition, AI classification, or game-specific behaviour are in scope. Profiles are data, not game-specific code. A profile may be named after a game, but the runtime never recognizes or inspects the game to change behavior.
 
@@ -50,10 +50,10 @@ sequenceDiagram
 ## Workspace
 
 - `rust/crates/rewire-core`: portable domain types, state machines, profiles, mapper, translation and deterministic tests.
-- Planned `rewire-platform-windows`: native event loop, Windows raw input, foreground and cursor lifecycle, controller backend.
+- `rewire-platform-windows`: native event loop, Windows raw input, foreground and cursor lifecycle, controller backend.
 - Planned `rewire-runtime`: orchestration, configuration repository, metrics, bounded queues and shutdown.
 - Planned `rewire-desktop`: Tauri composition root and Vue frontend. No platform types in UI DTOs.
-- Planned `rewire-probe`: headless hardware and latency validation CLI.
+- `rewire-probe`: headless hardware and latency validation CLI.
 
 Only create additional crates when their functionality is implemented. No empty abstraction layers. The portable crate must not depend on Tauri, Win32, a hardware driver or an async runtime.
 
@@ -61,7 +61,7 @@ Only create additional crates when their functionality is implemented. No empty 
 
 1. Rust stable, Cargo workspace, edition 2024. Windows MSVC x64 release target. Keep lockfile under version control.
 2. Prefer official `windows` / `windows-sys` bindings to hand-written FFI. Use Raw Input for relative mouse counts and low-level hooks only when suppression is required. Hook callbacks must not do disk I/O, UI work or block on a contended runtime lock. Buffered reads are a benchmark candidate, not an unverified requirement. See [Microsoft Raw Input](https://learn.microsoft.com/en-us/windows/win32/inputdev/using-raw-input) and [hook timeout](https://learn.microsoft.com/en-us/windows/win32/winmsg/lowlevelkeyboardproc).
-3. Evaluate `vigem-rust` against `vigem-client` and the already working ViGEmBus. Choose based on Windows compile, virtual device visibility, report encoding, teardown and licenses. [vigem-rust](https://docs.rs/vigem-rust/), [vigem-client](https://docs.rs/vigem-client/). ViGEmBus retirement remains an external risk. No new driver.
+3. First probe uses `vigem-rust = 0.2.1` with only its x360 feature. Compared documented APIs with MIT-licensed `vigem-client 0.1.4`: both can create X360 and DS4 targets; vigem-rust documents bounded readiness, explicit unplug, typed errors and a readiness type state. Keep the owning Client alive. MIT/Apache-2.0 license. Its smaller project history is a risk, so keep this choice provisional until Windows verification. No rumble or notification workers yet. Rust minimum 1.88 follows the dependency requirement. [vigem-rust](https://docs.rs/vigem-rust/), [vigem-client](https://docs.rs/vigem-client/). ViGEmBus retirement remains an external risk. No new driver.
 4. Prefer Tauri 2 + Vue 3 + TypeScript after headless validation. [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) require Windows build tools and WebView2. WebView is optional for the core; benchmark resident memory before choosing final GUI.
 5. Prefer Serde for versioned profile encoding, tracing for diagnostics, standard synchronization first, proptest and Criterion for dev tests and benchmarks. Evaluate dependencies before adding them. No arbitrary optimization claim.
 6. Do not include window capture or game-state detection. Neither is necessary to translate physical inputs into controller reports. No screen-capture dependencies or automatic layout changes.

@@ -1,6 +1,6 @@
 # Rust migration milestones
 
-Reference branch: feature/modular-xbox-foundation. Do not merge or remove Python until acceptance. Each milestone is a separately reviewable change with passing checks and explicit unresolved risks. Record evidence in verification.md, not just expected results.
+Reference branch: feature/modular-xbox-foundation. Do not merge or remove Python until acceptance. Primary goal: play games privately; GTA VI is the initial gameplay case. Each milestone is a separately reviewable change with passing checks and explicit unresolved risks. Record evidence in verification.md, not just expected results.
 
 | Stage | Deliverable | Acceptance gate |
 |---|---|---|
@@ -12,7 +12,7 @@ Reference branch: feature/modular-xbox-foundation. Do not merge or remove Python
 | 5 | Measured mouse translation | Compare legacy and candidate translators, small motion/reversals/saturation, adjustable generic sensitivity and deadzone; no invented optimum |
 | 6 | Desktop | Tauri + Vue UI, typed IPC, controller preview, profile management and binding editor; core independent of webview |
 | 7 | Additional controller support | Evaluate DS4 and opt-in physical controller forwarding independently; no screen capture or detection |
-| 8 | Packaging and release | CI artifacts, installer, no Python dependency, driver prerequisite documented, clean-machine tests and license review |
+| 8 | Packaging and release | Personal Windows build, no Python dependency, driver prerequisite documented; installer optional, no public release workflow |
 
 ## Scope and compatibility
 
@@ -24,7 +24,7 @@ Use the same Windows PC, remote client, controller driver, mouse DPI and polling
 
 ## First hardware gate
 
-Start with a headless Xbox controller probe. No mouse capture or UI in the probe. Use a visible, harmless manual controller input test in joy.cpl, not a gameplay macro. Verify unplug on exit and clean failure when the driver is absent. Compare both candidate Rust libraries using their documented APIs before selecting one. No signing or new driver work.
+Start with a headless Xbox controller probe. No mouse capture or UI in the probe. Use a visible, harmless manual controller input test in joy.cpl, not a gameplay macro. Verify unplug on exit and clean failure when the driver is absent. Compared documented APIs and selected vigem-rust provisionally. If the probe fails, investigate vigem-client instead of adding a new driver. No signing or new driver work.
 
 ## Rollback
 
