@@ -59,3 +59,7 @@ One optional NumPy detector and shared Windows capture adapter replace the two r
 ## Diagnostics and experimental tooling
 
 The production runtime no longer polls puppet.json or runs first-person/calibration macros. Passive timing metrics are collected in memory; a dedicated reporter writes timing.log outside the hot path. Worst wait is the oldest unreported local mouse event to report completion, not network or display latency. Run `python -m tools.benchmark_aim` for a synthetic calculation benchmark without Windows drivers. No automated game input is needed.
+
+## Quality gates
+
+CI runs Python 3.12 on Windows and Linux: Ruff correctness rules, compilation, unit tests, a Windows import smoke check, and a synthetic aim benchmark. Driver installation is not part of CI. The runtime requirement files separate the virtual controller, optional NumPy detection and optional pygame physical controller forwarding. Tested direct dependency versions are pinned; this is not a complete transitive lockfile. The optional OpenCLIP experiment is isolated from runtime installation.

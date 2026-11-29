@@ -1,0 +1,7 @@
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+
+[tool.ruff.lint]
+# Adopt correctness checks first; avoid bulk reformatting inherited UI code.
+select = ["E9", "F821", "F822", "F823"]
