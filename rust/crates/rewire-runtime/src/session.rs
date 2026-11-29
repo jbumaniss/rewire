@@ -1,8 +1,8 @@
 //! Windows session: capture worker plus sole owner of virtual controller output.
-use rewire_core::engine::Publisher;
 use crate::policy::*;
 use crate::scheduler;
 pub use crate::snapshot::Snapshot;
+use rewire_core::engine::Publisher;
 use rewire_core::profile::{Profile, Settings};
 use rewire_platform_windows::{capture, hidmaestro::XboxOutput};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -23,27 +23,52 @@ impl Session {
         let profile = settings.active().ok_or("No active profile")?.clone();
         let (hotkey, hz) = (settings.hotkey, settings.report_hz);
         let stop = Arc::new(AtomicBool::new(false));
-        let snapshot = Arc::new(Mutex::new(Snapshot { phase: "Starting", ..Default::default() }));
+        let snapshot = Arc::new(Mutex::new(Snapshot {
+            phase: "Starting",
+            ..Default::default()
+        }));
         let thread_stop = stop.clone();
         let thread_snapshot = snapshot.clone();
-        let worker = thread::Builder::new().name("vgt-output".into()).spawn(move || {
-            let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                run(profile, hotkey, hz, thread_stop, &thread_snapshot)
-            })).unwrap_or_else(|_| Err("Runtime worker panicked".into()));
-            let mut status = thread_snapshot.lock().unwrap_or_else(|e| e.into_inner());
-            let totals = (status.input_events, status.changed_reports, status.worst_input_to_report_ms);
-            *status = Snapshot { phase: if result.is_ok() { "Stopped" } else { "Failed" },
-                error: result.err(), input_events: totals.0, changed_reports: totals.1,
-                worst_input_to_report_ms: totals.2, ..Default::default() };
-        }).map_err(|e| e.to_string())?;
-        Ok(Self { stop, snapshot, worker: Some(worker) })
+        let worker = thread::Builder::new()
+            .name("vgt-output".into())
+            .spawn(move || {
+                let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    run(profile, hotkey, hz, thread_stop, &thread_snapshot)
+                }))
+                .unwrap_or_else(|_| Err("Runtime worker panicked".into()));
+                let mut status = thread_snapshot.lock().unwrap_or_else(|e| e.into_inner());
+                let totals = (
+                    status.input_events,
+                    status.changed_reports,
+                    status.worst_input_to_report_ms,
+                );
+                *status = Snapshot {
+                    phase: if result.is_ok() { "Stopped" } else { "Failed" },
+                    error: result.err(),
+                    input_events: totals.0,
+                    changed_reports: totals.1,
+                    worst_input_to_report_ms: totals.2,
+                    ..Default::default()
+                };
+            })
+            .map_err(|e| e.to_string())?;
+        Ok(Self {
+            stop,
+            snapshot,
+            worker: Some(worker),
+        })
     }
 
     pub fn snapshot(&self) -> Snapshot {
-        self.snapshot.lock().unwrap_or_else(|e| e.into_inner()).clone()
+        self.snapshot
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
     }
 
-    pub fn request_stop(&self) { self.stop.store(true, Ordering::Release); }
+    pub fn request_stop(&self) {
+        self.stop.store(true, Ordering::Release);
+    }
 
     pub fn is_finished(&self) -> bool {
         self.worker.as_ref().is_none_or(JoinHandle::is_finished)
@@ -54,7 +79,10 @@ impl Session {
         if let Some(worker) = self.worker.take() {
             join_worker(worker, SESSION_JOIN_TIMEOUT, "Runtime")?;
         }
-        match self.snapshot().error { Some(error) => Err(error), None => Ok(()) }
+        match self.snapshot().error {
+            Some(error) => Err(error),
+            None => Ok(()),
+        }
     }
 }
 
@@ -89,8 +117,13 @@ impl Drop for CaptureGuard {
     }
 }
 
-fn run(profile: Profile, hotkey: u16, hz: u16, stop: Arc<AtomicBool>,
-       shared: &Mutex<Snapshot>) -> Result<(), String> {
+fn run(
+    profile: Profile,
+    hotkey: u16,
+    hz: u16,
+    stop: Arc<AtomicBool>,
+    shared: &Mutex<Snapshot>,
+) -> Result<(), String> {
     let output = XboxOutput::connect().map_err(|e| e.to_string())?;
     let lease = output.capture_lease();
     let mut publisher = Publisher::new(output);
@@ -100,31 +133,60 @@ fn run(profile: Profile, hotkey: u16, hz: u16, stop: Arc<AtomicBool>,
     let capture_stop = stop.clone();
     let capture_failed = failed.clone();
     let capture_profile = profile.clone();
-    let worker = thread::Builder::new().name("vgt-input".into()).spawn(move || {
-        let _lease = lease;
-        capture::run(&capture_profile, hotkey, sender, capture_stop, capture_failed, ready_tx);
-    }).map_err(|e| e.to_string())?;
-    let mut guard = CaptureGuard { stop: stop.clone(), thread: Some(worker) };
+    let worker = thread::Builder::new()
+        .name("vgt-input".into())
+        .spawn(move || {
+            let _lease = lease;
+            capture::run(
+                &capture_profile,
+                hotkey,
+                sender,
+                capture_stop,
+                capture_failed,
+                ready_tx,
+            );
+        })
+        .map_err(|e| e.to_string())?;
+    let mut guard = CaptureGuard {
+        stop: stop.clone(),
+        thread: Some(worker),
+    };
     let result = (|| {
-        ready_rx.recv_timeout(CAPTURE_START_TIMEOUT).map_err(|e| e.to_string())??;
-        scheduler::Schedule { receiver, ready_rx: &ready_rx, stop: &stop, failed: &failed,
-            capture_worker: guard.thread.as_ref().ok_or("Capture worker missing")?, shared }
-            .run(profile, hz, &mut publisher)?;
+        ready_rx
+            .recv_timeout(CAPTURE_START_TIMEOUT)
+            .map_err(|e| e.to_string())??;
+        scheduler::Schedule {
+            receiver,
+            ready_rx: &ready_rx,
+            stop: &stop,
+            failed: &failed,
+            capture_worker: guard.thread.as_ref().ok_or("Capture worker missing")?,
+            shared,
+        }
+        .run(profile, hz, &mut publisher)?;
 
         Ok(())
     })();
     // Neutralize before releasing input hooks, even when the loop failed.
     stop.store(true, Ordering::Release);
     let neutral = publisher.neutralize().map_err(|e| e.to_string());
-    let joined = guard.thread.take().map_or(Ok(()), |worker|
-        join_worker(worker, CAPTURE_JOIN_TIMEOUT, "Capture"));
+    let joined = guard.thread.take().map_or(Ok(()), |worker| {
+        join_worker(worker, CAPTURE_JOIN_TIMEOUT, "Capture")
+    });
     drop(guard);
     let close = publisher.into_inner().close().map_err(|e| e.to_string());
     let capture_result = if failed.load(Ordering::Acquire) {
-        Err(ready_rx.try_recv().ok().and_then(Result::err)
+        Err(ready_rx
+            .try_recv()
+            .ok()
+            .and_then(Result::err)
             .unwrap_or_else(|| "Input capture failed during session".into()))
     } else {
         Ok(())
     };
-    result.and(neutral).and(joined).and(capture_result).and(close)
+    result
+        .and(neutral)
+        .and(joined)
+        .and(capture_result)
+        .and(close)
 }

@@ -8,7 +8,9 @@ use tempfile::NamedTempFile;
 pub fn default_path() -> io::Result<PathBuf> {
     let root = std::env::var_os("LOCALAPPDATA")
         .ok_or_else(|| io::Error::other("LOCALAPPDATA is missing; supply a config path"))?;
-    Ok(PathBuf::from(root).join(rewire_core::APP_DIRECTORY).join("profiles.json"))
+    Ok(PathBuf::from(root)
+        .join(rewire_core::APP_DIRECTORY)
+        .join("profiles.json"))
 }
 
 pub fn load(path: &Path) -> Result<Settings, String> {
@@ -24,12 +26,17 @@ pub fn load(path: &Path) -> Result<Settings, String> {
 
 pub fn save(path: &Path, settings: &Settings) -> Result<(), String> {
     settings.validate().map_err(str::to_owned)?;
-    let parent = path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
+    let parent = path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
     fs::create_dir_all(parent).map_err(|error| error.to_string())?;
     let mut file = NamedTempFile::new_in(parent).map_err(|error| error.to_string())?;
     serde_json::to_writer_pretty(&mut file, settings).map_err(|error| error.to_string())?;
     file.write_all(b"\n").map_err(|error| error.to_string())?;
-    file.as_file().sync_all().map_err(|error| error.to_string())?;
+    file.as_file()
+        .sync_all()
+        .map_err(|error| error.to_string())?;
     file.persist(path).map_err(|error| error.to_string())?;
     Ok(())
 }
@@ -58,7 +65,10 @@ mod tests {
         let path = dir.path().join("profiles.json");
         fs::write(&path, b"{broken").unwrap();
         assert!(load(&path).is_err());
-        let settings = Settings { version: 99, ..Default::default() };
+        let settings = Settings {
+            version: 99,
+            ..Default::default()
+        };
         assert!(save(&path, &settings).is_err());
         assert_eq!(fs::read(&path).unwrap(), b"{broken");
     }

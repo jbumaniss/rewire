@@ -47,7 +47,10 @@ impl Mapper {
     }
 
     pub fn report(&self, bindings: &[Binding], right: Stick) -> ControllerReport {
-        let mut report = ControllerReport { right, ..Default::default() };
+        let mut report = ControllerReport {
+            right,
+            ..Default::default()
+        };
         let (mut up, mut down, mut left, mut right) = (false, false, false, false);
         for binding in bindings.iter().filter(|b| self.held.contains(&b.input)) {
             match binding.control {
@@ -75,21 +78,39 @@ mod tests {
     fn multiple_keys_bound_to_one_button_do_not_release_each_other() {
         let mut mapper = Mapper::default();
         let bindings = [1, 2].map(|code| Binding {
-            input: Input::Key(code), control: Control::Button(Button::South)
+            input: Input::Key(code),
+            control: Control::Button(Button::South),
         });
         mapper.set(Input::Key(1), true);
         mapper.set(Input::Key(2), true);
         mapper.set(Input::Key(1), false);
-        assert!(mapper.report(&bindings, Stick::default()).buttons.contains(Button::South));
+        assert!(
+            mapper
+                .report(&bindings, Stick::default())
+                .buttons
+                .contains(Button::South)
+        );
         mapper.clear();
-        assert_eq!(mapper.report(&bindings, Stick::default()), ControllerReport::default());
+        assert_eq!(
+            mapper.report(&bindings, Stick::default()),
+            ControllerReport::default()
+        );
     }
     #[test]
     fn diagonals_are_normalized_and_opposite_directions_cancel() {
         let bindings = [
-            Binding { input: Input::Key(1), control: Control::LeftUp },
-            Binding { input: Input::Key(2), control: Control::LeftRight },
-            Binding { input: Input::Key(3), control: Control::LeftLeft },
+            Binding {
+                input: Input::Key(1),
+                control: Control::LeftUp,
+            },
+            Binding {
+                input: Input::Key(2),
+                control: Control::LeftRight,
+            },
+            Binding {
+                input: Input::Key(3),
+                control: Control::LeftLeft,
+            },
         ];
         let mut mapper = Mapper::default();
         mapper.set(Input::Key(1), true);
@@ -97,6 +118,9 @@ mod tests {
         let stick = mapper.report(&bindings, Stick::default()).left;
         assert!((stick.x().hypot(stick.y()) - 1.0).abs() < 0.00001);
         mapper.set(Input::Key(3), true);
-        assert_eq!(mapper.report(&bindings, Stick::default()).left, Stick::new(0.0, 1.0));
+        assert_eq!(
+            mapper.report(&bindings, Stick::default()).left,
+            Stick::new(0.0, 1.0)
+        );
     }
 }

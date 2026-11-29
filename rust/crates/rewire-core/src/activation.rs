@@ -84,10 +84,7 @@ mod tests {
     #[test]
     fn binds_only_selected_window_and_disarms_on_next_edge() {
         let mut activation = Activation::new(99);
-        assert_eq!(
-            activation.update(true, Some(GAME)),
-            ActivationState::Active
-        );
+        assert_eq!(activation.update(true, Some(GAME)), ActivationState::Active);
         assert_eq!(
             activation.update(true, Some(OTHER)),
             ActivationState::ArmedAway

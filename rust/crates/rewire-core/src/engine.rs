@@ -23,15 +23,25 @@ pub struct Engine {
 
 impl Engine {
     pub fn new(profile: Profile) -> Self {
-        Self { profile, state: ActivationState::Disarmed, mapper: Mapper::default(),
-            aim: Aim::default(), right: Stick::default() }
+        Self {
+            profile,
+            state: ActivationState::Disarmed,
+            mapper: Mapper::default(),
+            aim: Aim::default(),
+            right: Stick::default(),
+        }
     }
 
-    pub fn state(&self) -> ActivationState { self.state }
+    pub fn state(&self) -> ActivationState {
+        self.state
+    }
 
     pub fn report(&self) -> ControllerReport {
-        if self.state != ActivationState::Active { ControllerReport::default() }
-        else { self.mapper.report(&self.profile.bindings, self.right) }
+        if self.state != ActivationState::Active {
+            ControllerReport::default()
+        } else {
+            self.mapper.report(&self.profile.bindings, self.right)
+        }
     }
 
     /// Button transitions are reported immediately; motion is consumed by tick.
@@ -44,7 +54,9 @@ impl Engine {
                     self.aim.clear();
                     self.right = Stick::default();
                     Some(self.report())
-                } else { None }
+                } else {
+                    None
+                }
             }
             InputEvent::Button(input, down) if self.state == ActivationState::Active => {
                 self.mapper.set(input, down);
@@ -67,7 +79,10 @@ impl Engine {
 
     /// Profile replacement is allowed only while disarmed and with cleared input.
     pub fn replace_profile(&mut self, profile: Profile) -> ControllerReport {
-        self.handle(InputEvent::Activation(ActivationState::Disarmed), Duration::ZERO);
+        self.handle(
+            InputEvent::Activation(ActivationState::Disarmed),
+            Duration::ZERO,
+        );
         self.profile = profile;
         self.mapper.clear();
         self.aim.clear();
@@ -84,9 +99,13 @@ pub struct Publisher<T> {
 }
 
 impl<T: ControllerOutput> Publisher<T> {
-    pub fn new(output: T) -> Self { Self { output, last: None } }
+    pub fn new(output: T) -> Self {
+        Self { output, last: None }
+    }
     pub fn publish(&mut self, report: ControllerReport) -> Result<bool, T::Error> {
-        if self.last == Some(report) { return Ok(false); }
+        if self.last == Some(report) {
+            return Ok(false);
+        }
         self.output.send(report)?;
         self.last = Some(report);
         Ok(true)
@@ -96,7 +115,9 @@ impl<T: ControllerOutput> Publisher<T> {
         self.last = Some(ControllerReport::default());
         Ok(())
     }
-    pub fn into_inner(self) -> T { self.output }
+    pub fn into_inner(self) -> T {
+        self.output
+    }
 }
 
 #[cfg(test)]
@@ -112,7 +133,10 @@ mod tests {
     impl ControllerOutput for Output {
         type Error = &'static str;
         fn send(&mut self, report: ControllerReport) -> Result<(), Self::Error> {
-            if self.fail { self.fail = false; return Err("driver error"); }
+            if self.fail {
+                self.fail = false;
+                return Err("driver error");
+            }
             self.reports.push(report);
             Ok(())
         }
@@ -122,9 +146,17 @@ mod tests {
     fn short_press_and_release_produce_distinct_reports_before_tick() {
         let mut engine = Engine::new(Profile::generic());
         let mut out = Publisher::new(Output::default());
-        engine.handle(InputEvent::Activation(ActivationState::Active), Duration::ZERO);
+        engine.handle(
+            InputEvent::Activation(ActivationState::Active),
+            Duration::ZERO,
+        );
         for down in [true, false] {
-            out.publish(engine.handle(InputEvent::Button(Input::Key(0x20), down), Duration::ZERO).unwrap()).unwrap();
+            out.publish(
+                engine
+                    .handle(InputEvent::Button(Input::Key(0x20), down), Duration::ZERO)
+                    .unwrap(),
+            )
+            .unwrap();
         }
         let reports = out.into_inner().reports;
         assert!(reports[0].buttons.contains(Button::South));
@@ -134,36 +166,68 @@ mod tests {
     #[test]
     fn focus_loss_clears_every_transient_input() {
         let mut engine = Engine::new(Profile::generic());
-        engine.handle(InputEvent::Activation(ActivationState::Active), Duration::ZERO);
+        engine.handle(
+            InputEvent::Activation(ActivationState::Active),
+            Duration::ZERO,
+        );
         engine.handle(InputEvent::Button(Input::Key(0x57), true), Duration::ZERO);
         engine.handle(InputEvent::Motion(50, -10), Duration::ZERO);
-        assert_ne!(engine.tick(Duration::from_millis(4)), ControllerReport::default());
-        assert_eq!(engine.handle(InputEvent::Activation(ActivationState::ArmedAway), Duration::ZERO),
-            Some(ControllerReport::default()));
-        engine.handle(InputEvent::Activation(ActivationState::Active), Duration::ZERO);
-        assert_eq!(engine.tick(Duration::from_millis(4)), ControllerReport::default());
+        assert_ne!(
+            engine.tick(Duration::from_millis(4)),
+            ControllerReport::default()
+        );
+        assert_eq!(
+            engine.handle(
+                InputEvent::Activation(ActivationState::ArmedAway),
+                Duration::ZERO
+            ),
+            Some(ControllerReport::default())
+        );
+        engine.handle(
+            InputEvent::Activation(ActivationState::Active),
+            Duration::ZERO,
+        );
+        assert_eq!(
+            engine.tick(Duration::from_millis(4)),
+            ControllerReport::default()
+        );
     }
 
     #[test]
     fn replacing_profile_disarms_and_never_reinterprets_held_key() {
         let mut engine = Engine::new(Profile::generic());
-        engine.handle(InputEvent::Activation(ActivationState::Active), Duration::ZERO);
+        engine.handle(
+            InputEvent::Activation(ActivationState::Active),
+            Duration::ZERO,
+        );
         engine.handle(InputEvent::Button(Input::Key(0x20), true), Duration::ZERO);
-        assert_eq!(engine.replace_profile(Profile::generic()), ControllerReport::default());
+        assert_eq!(
+            engine.replace_profile(Profile::generic()),
+            ControllerReport::default()
+        );
         assert_eq!(engine.state(), ActivationState::Disarmed);
-        engine.handle(InputEvent::Activation(ActivationState::Active), Duration::ZERO);
+        engine.handle(
+            InputEvent::Activation(ActivationState::Active),
+            Duration::ZERO,
+        );
         assert_eq!(engine.report(), ControllerReport::default());
     }
 
     #[test]
     fn failed_submission_is_not_cached_and_neutral_is_explicit() {
-        let mut out = Publisher::new(Output { fail: true, ..Default::default() });
+        let mut out = Publisher::new(Output {
+            fail: true,
+            ..Default::default()
+        });
         let mut report = ControllerReport::default();
         report.buttons.set(Button::South, true);
         assert!(out.publish(report).is_err());
         assert!(out.publish(report).unwrap());
         assert!(!out.publish(report).unwrap());
         out.neutralize().unwrap();
-        assert_eq!(out.into_inner().reports, [report, ControllerReport::default()]);
+        assert_eq!(
+            out.into_inner().reports,
+            [report, ControllerReport::default()]
+        );
     }
 }

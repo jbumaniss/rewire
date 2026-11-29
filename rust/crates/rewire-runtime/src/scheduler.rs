@@ -6,9 +6,9 @@ use rewire_core::engine::{Engine, InputEvent, Publisher};
 use rewire_core::profile::Profile;
 use rewire_platform_windows::capture::TimedEvent;
 use std::fmt::Display;
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
-use std::sync::Mutex;
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
@@ -23,9 +23,22 @@ pub(crate) struct Schedule<'a> {
 
 impl Schedule<'_> {
     pub(crate) fn run<T: ControllerOutput>(
-        self, profile: Profile, hz: u16, publisher: &mut Publisher<T>,
-    ) -> Result<(), String> where T::Error: Display {
-        let Self { receiver, ready_rx, stop, failed, capture_worker, shared } = self;
+        self,
+        profile: Profile,
+        hz: u16,
+        publisher: &mut Publisher<T>,
+    ) -> Result<(), String>
+    where
+        T::Error: Display,
+    {
+        let Self {
+            receiver,
+            ready_rx,
+            stop,
+            failed,
+            capture_worker,
+            shared,
+        } = self;
         let mut engine = Engine::new(profile);
         let mut stats = Snapshot::default();
         stats.report(engine.state(), engine.report());
@@ -37,49 +50,69 @@ impl Schedule<'_> {
         let mut pending_motion: Option<Instant> = None;
         while !stop.load(Ordering::Acquire) {
             if failed.load(Ordering::Acquire) {
-                return Err(ready_rx.try_recv().ok().and_then(Result::err)
+                return Err(ready_rx
+                    .try_recv()
+                    .ok()
+                    .and_then(Result::err)
                     .unwrap_or_else(|| "Input capture failed or queue overflowed".into()));
             }
             if capture_worker.is_finished() {
                 return Err("Input capture stopped unexpectedly".into());
             }
             let now = Instant::now();
-            let timeout = next_tick.saturating_duration_since(now).min(MAX_RECEIVE_WAIT);
+            let timeout = next_tick
+                .saturating_duration_since(now)
+                .min(MAX_RECEIVE_WAIT);
             match receiver.recv_timeout(timeout) {
                 Ok(message) => {
-                    if stop.load(Ordering::Acquire) { break; }
+                    if stop.load(Ordering::Acquire) {
+                        break;
+                    }
                     if failed.load(Ordering::Acquire) {
                         return Err("Input capture failed or queue overflowed".into());
                     }
                     if message.at.elapsed() > INPUT_AGE_LIMIT {
-                        return Err(format!("Input backlog exceeded {:?}; disarmed", INPUT_AGE_LIMIT));
+                        return Err(format!(
+                            "Input backlog exceeded {:?}; disarmed",
+                            INPUT_AGE_LIMIT
+                        ));
                     }
                     stats.input_events += 1;
                     match message.event {
                         InputEvent::Motion(..) => {
                             pending_motion.get_or_insert(message.at);
                         }
-                        InputEvent::Activation(_) => { pending_motion = None; }
+                        InputEvent::Activation(_) => {
+                            pending_motion = None;
+                        }
                         _ => {}
                     }
-                    if let Some(report) = engine.handle(message.event, message.at.saturating_duration_since(origin))
+                    if let Some(report) =
+                        engine.handle(message.event, message.at.saturating_duration_since(origin))
                         && publisher.publish(report).map_err(|e| e.to_string())?
                     {
                         stats.changed_reports += 1;
-                        stats.worst_input_to_report_ms = stats.worst_input_to_report_ms
+                        stats.worst_input_to_report_ms = stats
+                            .worst_input_to_report_ms
                             .max(message.at.elapsed().as_secs_f64() * 1000.0);
                     }
                 }
                 Err(RecvTimeoutError::Timeout) => {}
-                Err(RecvTimeoutError::Disconnected) => return Err("Input capture disconnected".into()),
+                Err(RecvTimeoutError::Disconnected) => {
+                    return Err("Input capture disconnected".into());
+                }
             }
             let now = Instant::now();
             if now >= next_tick {
                 next_tick = now + interval;
-                if publisher.publish(engine.tick(now.saturating_duration_since(origin))).map_err(|e| e.to_string())? {
+                if publisher
+                    .publish(engine.tick(now.saturating_duration_since(origin)))
+                    .map_err(|e| e.to_string())?
+                {
                     stats.changed_reports += 1;
                     if let Some(at) = pending_motion {
-                        stats.worst_input_to_report_ms = stats.worst_input_to_report_ms
+                        stats.worst_input_to_report_ms = stats
+                            .worst_input_to_report_ms
                             .max(at.elapsed().as_secs_f64() * 1000.0);
                     }
                 }

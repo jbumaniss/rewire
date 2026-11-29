@@ -19,6 +19,11 @@ fn main() {
     durations.sort_unstable();
     let percentile = |percent: usize| durations[(durations.len() - 1) * percent / 100];
     println!("Synthetic aim feed+tick (100000 samples; nanoseconds)");
-    println!("p50 {} | p95 {} | p99 {} | max {}", percentile(50), percentile(95),
-        percentile(99), durations.last().unwrap_or(&0));
+    println!(
+        "p50 {} | p95 {} | p99 {} | max {}",
+        percentile(50),
+        percentile(95),
+        percentile(99),
+        durations.last().unwrap_or(&0)
+    );
 }

@@ -22,9 +22,14 @@ pub struct AimSettings {
 impl Default for AimSettings {
     fn default() -> Self {
         Self {
-            horizontal: 1.0, vertical: 1.0, full_scale_cps: 12000.0,
-            deadzone: 0.0, curve: 1.0, smoothing_ms: 4.0,
-            window_ms: DEFAULT_WINDOW_MS, invert_y: false,
+            horizontal: 1.0,
+            vertical: 1.0,
+            full_scale_cps: 12000.0,
+            deadzone: 0.0,
+            curve: 1.0,
+            smoothing_ms: 4.0,
+            window_ms: DEFAULT_WINDOW_MS,
+            invert_y: false,
         }
     }
 }
@@ -58,7 +63,11 @@ struct Axis {
 
 impl Axis {
     fn expire(&mut self, now: Duration, window: Duration) {
-        while self.samples.front().is_some_and(|(at, _)| now.saturating_sub(*at) >= window) {
+        while self
+            .samples
+            .front()
+            .is_some_and(|(at, _)| now.saturating_sub(*at) >= window)
+        {
             if let Some((_, count)) = self.samples.pop_front() {
                 self.sum -= i64::from(count);
             }
@@ -70,7 +79,9 @@ impl Axis {
     }
 
     fn feed(&mut self, at: Duration, count: i32, window: Duration) {
-        if count == 0 { return; }
+        if count == 0 {
+            return;
+        }
         self.expire(at, window);
         if self.sum.signum() != 0 && self.sum.signum() != i64::from(count.signum()) {
             *self = Self::default();
@@ -83,7 +94,9 @@ impl Axis {
 
     fn velocity(&mut self, now: Duration, window: Duration, alpha: f32) -> f32 {
         self.expire(now, window);
-        if self.samples.is_empty() { return 0.0; }
+        if self.samples.is_empty() {
+            return 0.0;
+        }
         let target = self.sum as f32 / window.as_secs_f32();
         self.filtered += (target - self.filtered) * alpha;
         self.filtered
@@ -99,46 +112,74 @@ pub struct Aim {
 
 impl Aim {
     pub fn feed(&mut self, at: Duration, dx: i32, dy: i32, settings: AimSettings) {
-        if !settings.valid() { self.clear(); return; }
+        if !settings.valid() {
+            self.clear();
+            return;
+        }
         let window = settings.sample_window();
         self.x.feed(at, dx, window);
         self.y.feed(at, dy, window);
     }
 
-    pub fn clear(&mut self) { *self = Self::default(); }
+    pub fn clear(&mut self) {
+        *self = Self::default();
+    }
 
     /// Keep recent motion across output ticks, including ticks with no new
     /// input packet. Expire it by input time, not the output scheduler.
     pub fn tick(&mut self, now: Duration, settings: AimSettings) -> Stick {
-        if !settings.valid() { self.clear(); return Stick::default(); }
+        if !settings.valid() {
+            self.clear();
+            return Stick::default();
+        }
         let window = settings.sample_window();
-        let elapsed = self.last_tick.replace(now)
+        let elapsed = self
+            .last_tick
+            .replace(now)
             .map_or(window, |last| now.saturating_sub(last));
-        let alpha = if settings.smoothing_ms == 0.0 { 1.0 } else {
+        let alpha = if settings.smoothing_ms == 0.0 {
+            1.0
+        } else {
             -(-elapsed.as_secs_f32() * 1000.0 / settings.smoothing_ms).exp_m1()
         };
         let x = self.x.velocity(now, window, alpha) * settings.horizontal / settings.full_scale_cps;
         let y = self.y.velocity(now, window, alpha) * settings.vertical / settings.full_scale_cps;
         let length = x.hypot(y);
-        if length == 0.0 || !length.is_finite() { return Stick::default(); }
+        if length == 0.0 || !length.is_finite() {
+            return Stick::default();
+        }
         // Optional calibrated anti-deadzone intentionally has a jump at zero.
         // It is disabled by default; no game-specific value is assumed.
-        let tilt = settings.deadzone + (1.0 - settings.deadzone) * length.min(1.0).powf(settings.curve);
-        Stick::new(x / length * tilt, y / length * tilt * if settings.invert_y { 1.0 } else { -1.0 })
+        let tilt =
+            settings.deadzone + (1.0 - settings.deadzone) * length.min(1.0).powf(settings.curve);
+        Stick::new(
+            x / length * tilt,
+            y / length * tilt * if settings.invert_y { 1.0 } else { -1.0 },
+        )
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    fn ms(value: u64) -> Duration { Duration::from_millis(value) }
-    fn linear() -> AimSettings { AimSettings { smoothing_ms: 0.0, ..Default::default() } }
+    fn ms(value: u64) -> Duration {
+        Duration::from_millis(value)
+    }
+    fn linear() -> AimSettings {
+        AimSettings {
+            smoothing_ms: 0.0,
+            ..Default::default()
+        }
+    }
 
     #[test]
     fn sample_window_preserves_exact_millisecond_boundaries() {
         let settings = AimSettings::default();
         assert_eq!(settings.sample_window(), Duration::from_millis(16));
-        let fractional = AimSettings { window_ms: 2.5, ..settings };
+        let fractional = AimSettings {
+            window_ms: 2.5,
+            ..settings
+        };
         assert_eq!(fractional.sample_window(), Duration::from_micros(2500));
     }
 
@@ -156,7 +197,9 @@ mod tests {
     fn slow_mouse_does_not_pulse_neutral_at_fast_output_rate() {
         let mut aim = Aim::default();
         for t in 0..80 {
-            if t % 8 == 0 { aim.feed(ms(t), 8, 0, linear()); }
+            if t % 8 == 0 {
+                aim.feed(ms(t), 8, 0, linear());
+            }
             assert!(aim.tick(ms(t), linear()).x() > 0.0);
         }
         assert_eq!(aim.tick(ms(88), linear()), Stick::default());
@@ -170,7 +213,9 @@ mod tests {
                 if t % mouse_ms == 0 {
                     aim.feed(ms(t), mouse_ms as i32, 0, linear());
                 }
-                if t % output_ms == 0 { aim.tick(ms(t), linear()); }
+                if t % output_ms == 0 {
+                    aim.tick(ms(t), linear());
+                }
             }
             aim.tick(ms(80), linear())
         }
@@ -199,7 +244,10 @@ mod tests {
         let stick = aim.tick(ms(1), linear());
         assert!((stick.x().hypot(stick.y()) - 1.0).abs() < 0.00001);
         assert!(stick.y() < 0.0);
-        let inverted = AimSettings { invert_y: true, ..linear() };
+        let inverted = AimSettings {
+            invert_y: true,
+            ..linear()
+        };
         assert!(aim.tick(ms(2), inverted).y() > 0.0);
     }
 }

@@ -4,22 +4,45 @@ use rewire_core::controller::{Button, ControllerReport};
 #[cfg(windows)]
 pub(crate) const PROTOCOL: &str = "VGT/1";
 pub(crate) const BUTTON_ORDER: [Button; 15] = [
-    Button::South, Button::East, Button::West, Button::North,
-    Button::LeftShoulder, Button::RightShoulder, Button::View, Button::Menu,
-    Button::LeftStick, Button::RightStick, Button::Guide,
-    Button::DpadUp, Button::DpadDown, Button::DpadLeft, Button::DpadRight,
+    Button::South,
+    Button::East,
+    Button::West,
+    Button::North,
+    Button::LeftShoulder,
+    Button::RightShoulder,
+    Button::View,
+    Button::Menu,
+    Button::LeftStick,
+    Button::RightStick,
+    Button::Guide,
+    Button::DpadUp,
+    Button::DpadDown,
+    Button::DpadLeft,
+    Button::DpadRight,
 ];
 
 /// Single line: mask, four signed axes (Y up), two unsigned triggers.
 /// This is our protocol, not HIDMaestro's private shared-memory contract.
 pub(crate) fn encode(report: ControllerReport) -> String {
-    let mask = BUTTON_ORDER.iter().enumerate().fold(0u16, |mask, (i, button)| {
-        mask | if report.buttons.contains(*button) { 1 << i } else { 0 }
-    });
+    let mask = BUTTON_ORDER
+        .iter()
+        .enumerate()
+        .fold(0u16, |mask, (i, button)| {
+            mask | if report.buttons.contains(*button) {
+                1 << i
+            } else {
+                0
+            }
+        });
     format!(
         "report {} {} {} {} {} {} {}",
-        mask, report.left.x(), report.left.y(), report.right.x(), report.right.y(),
-        report.left_trigger.value(), report.right_trigger.value(),
+        mask,
+        report.left.x(),
+        report.left.y(),
+        report.right.x(),
+        report.right.y(),
+        report.left_trigger.value(),
+        report.right_trigger.value(),
     )
 }
 
