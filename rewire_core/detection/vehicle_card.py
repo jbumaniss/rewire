@@ -28,7 +28,7 @@ def detect_vehicle(frame):
     if frame is None:
         return None
     h, w = frame.shape[:2]
-    if w < 320 or h < 180:
+    if w < 320 or h < 180 or not frame[::32, ::32].any():
         return None
     pw, ph = (w, round(w * 9 / 16)) if w * 9 <= h * 16 else (round(h * 16 / 9), h)
     ox, oy = (w - pw) // 2, (h - ph) // 2

@@ -75,3 +75,11 @@ class AimTests(unittest.TestCase):
         aim.feed(1, float("nan"), 0)
         aim.feed(1, 0, 0)
         self.assertEqual(aim.step(1.001, 0.001, self.settings), (0, 0))
+
+    def test_opposing_counts_cancel_without_filter_drift(self):
+        aim = Aim()
+        config = replace(self.settings, smoothing_ms=6)
+        aim.feed(1, 5, 0)
+        self.assertGreater(aim.step(1.001, 0.001, config)[0], 0)
+        aim.feed(1.002, -5, 0)
+        self.assertEqual(aim.step(1.003, 0.002, config), (0, 0))

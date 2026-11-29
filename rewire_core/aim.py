@@ -52,6 +52,9 @@ class Aim:
             self._filtered_x = self._filtered_y = 0.0
             return 0.0, 0.0
 
+        if self._sum_x == 0 and self._sum_y == 0:
+            self._filtered_x = self._filtered_y = 0.0
+            return 0.0, 0.0
         vx = self._sum_x / window
         vy = self._sum_y / window
         if settings.smoothing_ms > 0:

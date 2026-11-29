@@ -75,3 +75,5 @@ The desktop shell delegates to a keyboard canvas, controller preview, slider wid
 ## Windows distribution
 
 The development launcher remains `rewire.pyw` and keeps its existing repository-local config.json. The PyInstaller one-folder build stores settings and logs under `%LOCALAPPDATA%\\Rewire`. The build explicitly collects vgamepad binaries, runs a driver-independent import/DLL smoke test, and uploads the unsigned x64 folder as a CI artifact. Build locally with `powershell -ExecutionPolicy Bypass -File scripts/build-windows.ps1`. ViGEmBus remains an external system prerequisite. The distribution must be tested with the real driver and Remote Play before release; code signing and third-party redistribution/license review remain release tasks.
+
+Final integration hardening: aim validation bounds are shared with the advanced editor, exact count cancellation neutralizes the filter, blank capture frames fall back to manual mode switching, and the composition root explicitly neutralizes/releases the virtual controller before restarting. The Windows monitor APIs now have pointer-safe signatures.

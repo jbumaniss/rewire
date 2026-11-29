@@ -3,16 +3,17 @@ from dataclasses import replace
 import tkinter as tk
 from tkinter import messagebox, ttk
 from math import isfinite
+from ..domain.settings import AIM_LIMITS
 
 
 FIELDS = (
-    ("look_horizontal", "Look horizontal multiplier", 0.1, 10),
-    ("look_vertical", "Look vertical multiplier", 0.1, 10),
-    ("aim_horizontal", "Aim horizontal multiplier", 0.1, 10),
-    ("aim_vertical", "Aim vertical multiplier", 0.1, 10),
-    ("window_ms", "Input window (ms)", 1, 60),
-    ("smoothing_ms", "Smoothing (ms)", 0, 100),
-    ("full_scale_cps", "Full-scale mouse counts/s", 100, 100000),
+    ("look_horizontal", "Look horizontal multiplier"),
+    ("look_vertical", "Look vertical multiplier"),
+    ("aim_horizontal", "Aim horizontal multiplier"),
+    ("aim_vertical", "Aim vertical multiplier"),
+    ("window_ms", "Input window (ms)"),
+    ("smoothing_ms", "Smoothing (ms)"),
+    ("full_scale_cps", "Full-scale mouse counts/s"),
 )
 
 
@@ -25,7 +26,8 @@ def open_aim_settings(parent, settings, commit):
     panel = ttk.Frame(dialog, padding=16)
     panel.grid(sticky="nsew")
     variables = {}
-    for row, (key, title, lo, hi) in enumerate(FIELDS):
+    for row, (key, title) in enumerate(FIELDS):
+        lo, hi = AIM_LIMITS[key]
         ttk.Label(panel, text=title).grid(row=row, column=0, sticky="w", pady=4)
         var = tk.StringVar(value=str(getattr(settings.aim, key)))
         ttk.Entry(panel, textvariable=var, width=12).grid(row=row, column=1, padx=12)
@@ -38,7 +40,8 @@ def open_aim_settings(parent, settings, commit):
 
     def save():
         values = {}
-        for key, title, lo, hi in FIELDS:
+        for key, title in FIELDS:
+            lo, hi = AIM_LIMITS[key]
             try:
                 value = float(variables[key].get())
                 if not isfinite(value) or not lo <= value <= hi:

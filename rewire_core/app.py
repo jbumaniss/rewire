@@ -77,14 +77,14 @@ def main():
             logging.getLogger(__name__).exception("Input capture shutdown failed")
         finally:
             if out.is_alive():
-                out.join(timeout=1)
+                out.join(timeout=2)
             if detection is not None:
                 detection.stop()
             reporter.stop()
             controllers.stop()
-    if desktop is not None and desktop.restart_requested:
-        # Release virtual controller references before starting the replacement process.
-        del desktop, capture, controllers, eng, output, reporter, detection, out
-        import gc
-        gc.collect()
+            if out.is_alive():
+                logging.getLogger(__name__).error("Output worker did not stop; restart skipped")
+            else:
+                output.close()
+    if desktop is not None and desktop.restart_requested and not out.is_alive():
         subprocess.Popen(restart_command(frozen=FROZEN, executable=sys.executable), cwd=HERE)

@@ -14,6 +14,17 @@ class VGamepadOutput(ABC):
         self._write(state)
         self._pad.update()
 
+    def close(self) -> None:
+        pad = self._pad
+        if pad is None:
+            return
+        try:
+            pad.reset()
+            pad.update()
+        finally:
+            self._pad = None
+            self._rumble_callback = None
+
     @abstractmethod
     def _write(self, state: ControllerState) -> None:
         ...

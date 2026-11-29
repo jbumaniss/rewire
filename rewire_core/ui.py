@@ -1,5 +1,6 @@
 """Tkinter presentation and layout/settings editor."""
 from dataclasses import replace
+import logging
 import tkinter as tk
 import tkinter.font as tkfont
 
@@ -131,7 +132,7 @@ class App:
                         self.root.winfo_width(), self.root.winfo_height())
             self._commit_settings(replace(self.eng.settings, window=geometry))
         except Exception:
-            pass
+            logging.getLogger(__name__).exception("Window settings could not be saved")
 
     KB_ROWS = 6.4   # keyboard height in key units (mouse column is the tallest part)
 

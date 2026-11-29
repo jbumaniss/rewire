@@ -84,10 +84,20 @@ class MONITORINFO(ctypes.Structure):
     _fields_ = [("cbSize", wt.DWORD), ("rcMonitor", wt.RECT), ("rcWork", wt.RECT), ("dwFlags", wt.DWORD)]
 
 
+MONITORPROC = ctypes.WINFUNCTYPE(wt.BOOL, wt.HMONITOR, wt.HDC, ctypes.POINTER(wt.RECT), wt.LPARAM)
+u32.EnumDisplayMonitors.argtypes = [wt.HDC, ctypes.POINTER(wt.RECT), MONITORPROC, wt.LPARAM]
+u32.EnumDisplayMonitors.restype = wt.BOOL
+u32.GetMonitorInfoW.argtypes = [wt.HMONITOR, ctypes.POINTER(MONITORINFO)]
+u32.GetMonitorInfoW.restype = wt.BOOL
+u32.MonitorFromWindow.argtypes = [wt.HWND, wt.DWORD]
+u32.MonitorFromWindow.restype = wt.HMONITOR
+u32.MonitorFromPoint.argtypes = [wt.POINT, wt.DWORD]
+u32.MonitorFromPoint.restype = wt.HMONITOR
+
+
 def monitors():
     """-> list of (work_rect (l, t, r, b), is_primary) for every connected monitor."""
     out = []
-    PROC = ctypes.WINFUNCTYPE(ctypes.c_int, wt.HMONITOR, wt.HDC, ctypes.POINTER(wt.RECT), wt.LPARAM)
 
     def cb(hmon, hdc, rect, data):
         mi = MONITORINFO(cbSize=ctypes.sizeof(MONITORINFO))
@@ -95,15 +105,13 @@ def monitors():
             w = mi.rcWork
             out.append(((w.left, w.top, w.right, w.bottom), bool(mi.dwFlags & 1)))
         return 1
-    u32.EnumDisplayMonitors(None, None, PROC(cb), 0)
+    u32.EnumDisplayMonitors(None, None, MONITORPROC(cb), 0)
     return out
 
 
 def hide_point(hwnd, r):
     """Where to pin the cursor so it can't be seen: on a screen edge with no monitor beyond it,
     the arrow hangs off the screen. Falls back to the window's middle."""
-    u32.MonitorFromWindow.restype = wt.HMONITOR; u32.MonitorFromWindow.argtypes = [wt.HWND, wt.DWORD]
-    u32.MonitorFromPoint.restype = wt.HMONITOR; u32.MonitorFromPoint.argtypes = [wt.POINT, wt.DWORD]
     mi = MONITORINFO(cbSize=ctypes.sizeof(MONITORINFO))
     if u32.GetMonitorInfoW(u32.MonitorFromWindow(hwnd, 2), ctypes.byref(mi)):
         m = mi.rcMonitor

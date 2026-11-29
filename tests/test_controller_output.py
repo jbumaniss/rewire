@@ -116,3 +116,10 @@ class ControllerOutputTests(unittest.TestCase):
         callback = pad.register_notification.call_args.kwargs["callback_function"]
         callback(None, None, 200, 100, None, None)
         handler.assert_called_once_with(200, 100)
+
+    def test_close_neutralizes_output_once(self):
+        pad = Mock()
+        output = XboxOutput(pad, fake_api())
+        output.close()
+        output.close()
+        self.assertEqual(pad.mock_calls, [call.reset(), call.update()])
