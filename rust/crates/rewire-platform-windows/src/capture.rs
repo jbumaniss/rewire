@@ -133,7 +133,7 @@ fn with_context<T>(f: impl FnOnce(&mut Context) -> T) -> Option<T> {
 }
 
 unsafe extern "system" fn keyboard_hook(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
-    if code >= 0 && l != 0 {
+    if code == 0 && l != 0 {
         // SAFETY: Win32 supplies a KBDLLHOOKSTRUCT for HC_ACTION.
         let event = unsafe { &*(l as *const KBDLLHOOKSTRUCT) };
         let down = w as u32 == WM_KEYDOWN || w as u32 == WM_SYSKEYDOWN;
@@ -151,7 +151,7 @@ unsafe extern "system" fn keyboard_hook(code: i32, w: WPARAM, l: LPARAM) -> LRES
 }
 
 unsafe extern "system" fn mouse_hook(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
-    if code >= 0 && l != 0 {
+    if code == 0 && l != 0 {
         // SAFETY: Win32 supplies a MSLLHOOKSTRUCT for HC_ACTION.
         let event = unsafe { &*(l as *const MSLLHOOKSTRUCT) };
         let button = match w as u32 {
@@ -264,8 +264,8 @@ pub fn run(
 ) {
     let result = run_inner(profile, hotkey, sender, stopping, failed.clone(), &ready);
     if let Err(error) = result {
-        failed.store(true, Ordering::Release);
         let _ = ready.try_send(Err(error.to_string()));
+        failed.store(true, Ordering::Release);
     }
 }
 
@@ -315,15 +315,18 @@ fn run_inner(
     }
     ready.send(Ok(())).map_err(|_| io::Error::other("Runtime stopped during startup"))?;
     let mut previous_target = None;
+    let mut next_clip_refresh = Instant::now();
     loop {
         if stopping.load(Ordering::Acquire) || failed.load(Ordering::Acquire) { break; }
         let target = with_context(|ctx| {
             ctx.refresh(true);
             if ctx.state == ActivationState::Active { ctx.activation.target() } else { None }
         }).flatten();
-        if target != previous_target {
+        let now = Instant::now();
+        if target != previous_target || (target.is_some() && now >= next_clip_refresh) {
             resources.update_clip(target)?;
             previous_target = target;
+            next_clip_refresh = now + std::time::Duration::from_millis(100);
         }
         // SAFETY: MSG is initialized by PeekMessage; WM_INPUT is read before DefWindowProc.
         // Limit each batch so focus/stop checks cannot starve under heavy mouse input.

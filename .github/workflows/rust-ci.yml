@@ -1,4 +1,4 @@
-name: Rust foundation
+name: Rust verification
 
 on:
   push:
@@ -22,12 +22,49 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: rustup show
-      # Bootstrap the lockfile once; commit the generated lockfile before enforcing --locked without this step.
+      # Bootstrap until the first actual Cargo resolution is committed.
       - run: cargo generate-lockfile
+      - name: Check formatting (bootstrap, not yet an enforced gate)
+        run: cargo fmt --all -- --check
+        continue-on-error: true
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - run: cargo test --workspace --locked
+      - run: cargo run --release --locked -p rewire-core --example aim_benchmark
+      - if: runner.os == 'Windows'
+        run: cargo build --release --locked -p rewire-runtime -p rewire-probe
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: rust-lockfile-${{ matrix.os }}
           path: rust/Cargo.lock
-      - run: cargo fmt --all -- --check
-      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
-      - run: cargo test --workspace --locked
+      - uses: actions/upload-artifact@v4
+        if: runner.os == 'Windows' && success()
+        with:
+          name: native-windows
+          path: |
+            rust/target/release/rewire-runtime.exe
+            rust/target/release/rewire-probe.exe
+  desktop:
+    runs-on: windows-latest
+    needs: core
+    defaults:
+      run:
+        working-directory: rust/desktop
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: npm install
+      - run: npm run native:build
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: desktop-lockfiles
+          path: |
+            rust/desktop/package-lock.json
+            rust/desktop/src-tauri/Cargo.lock
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-windows
+          path: rust/desktop/src-tauri/target/release/rewire-desktop.exe

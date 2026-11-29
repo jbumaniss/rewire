@@ -62,7 +62,9 @@ impl Session {
         let thread_stop = stop.clone();
         let thread_snapshot = snapshot.clone();
         let worker = thread::Builder::new().name("rewire-output".into()).spawn(move || {
-            let result = run(profile, hotkey, hz, thread_stop, &thread_snapshot);
+            let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                run(profile, hotkey, hz, thread_stop, &thread_snapshot)
+            })).unwrap_or_else(|_| Err("Runtime worker panicked".into()));
             let mut status = thread_snapshot.lock().unwrap_or_else(|e| e.into_inner());
             let totals = (status.input_events, status.changed_reports, status.worst_input_to_report_ms);
             *status = Snapshot { phase: if result.is_ok() { "Stopped" } else { "Failed" },
@@ -133,7 +135,10 @@ fn run(profile: Profile, hotkey: u16, hz: u16, stop: Arc<AtomicBool>,
         let mut next_snapshot = last_tick + Duration::from_millis(50);
         let mut pending_motion: Option<Instant> = None;
         while !stop.load(Ordering::Acquire) {
-            if failed.load(Ordering::Acquire) { return Err("Input capture failed or queue overflowed".into()); }
+            if failed.load(Ordering::Acquire) {
+                return Err(ready_rx.try_recv().ok().and_then(Result::err)
+                    .unwrap_or_else(|| "Input capture failed or queue overflowed".into()));
+            }
             if guard.thread.as_ref().is_some_and(JoinHandle::is_finished) {
                 return Err("Input capture stopped unexpectedly".into());
             }
@@ -141,6 +146,10 @@ fn run(profile: Profile, hotkey: u16, hz: u16, stop: Arc<AtomicBool>,
             let timeout = next_tick.saturating_duration_since(now).min(Duration::from_millis(5));
             match receiver.recv_timeout(timeout) {
                 Ok(message) => {
+                    if stop.load(Ordering::Acquire) { break; }
+                    if failed.load(Ordering::Acquire) {
+                        return Err("Input capture failed or queue overflowed".into());
+                    }
                     if message.at.elapsed() > Duration::from_millis(100) {
                         return Err("Input backlog exceeded 100 ms; disarmed".into());
                     }
@@ -152,12 +161,12 @@ fn run(profile: Profile, hotkey: u16, hz: u16, stop: Arc<AtomicBool>,
                         InputEvent::Activation(_) => { pending_motion = None; }
                         _ => {}
                     }
-                    if let Some(report) = engine.handle(message.event) {
-                        if publisher.publish(report).map_err(|e| e.to_string())? {
-                            stats.changed_reports += 1;
-                            stats.worst_input_to_report_ms = stats.worst_input_to_report_ms
-                                .max(message.at.elapsed().as_secs_f64() * 1000.0);
-                        }
+                    if let Some(report) = engine.handle(message.event)
+                        && publisher.publish(report).map_err(|e| e.to_string())?
+                    {
+                        stats.changed_reports += 1;
+                        stats.worst_input_to_report_ms = stats.worst_input_to_report_ms
+                            .max(message.at.elapsed().as_secs_f64() * 1000.0);
                     }
                 }
                 Err(RecvTimeoutError::Timeout) => {}
@@ -190,5 +199,11 @@ fn run(profile: Profile, hotkey: u16, hz: u16, stop: Arc<AtomicBool>,
     let neutral = publisher.neutralize().map_err(|e| e.to_string());
     drop(guard);
     let close = publisher.into_inner().close().map_err(|e| e.to_string());
-    result.and(neutral).and(close)
+    let capture_result = if failed.load(Ordering::Acquire) {
+        Err(ready_rx.try_recv().ok().and_then(Result::err)
+            .unwrap_or_else(|| "Input capture failed during session".into()))
+    } else {
+        Ok(())
+    };
+    result.and(neutral).and(capture_result).and(close)
 }

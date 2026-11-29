@@ -82,8 +82,8 @@ impl Settings {
             { return Err("Invalid profile"); }
             for b in &p.bindings {
                 match b.input {
-                    Input::Key(code) if code > 0 && code <= 254 && code != self.hotkey
-                        && ![0x12, 0xA4, 0xA5, 0x5B, 0x5C].contains(&code) => {},
+                    Input::Key(code) if (8..=254).contains(&code) && code != self.hotkey
+                        && ![0x10, 0x11, 0x12, 0xA4, 0xA5, 0x5B, 0x5C].contains(&code) => {},
                     Input::Mouse(code) if (1..=5).contains(&code) => {},
                     _ => return Err("Invalid or reserved input"),
                 }

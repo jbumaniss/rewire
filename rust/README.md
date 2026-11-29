@@ -1,23 +1,45 @@
-# Rewire Rust prototype
+# Rewire Native — personal prototype
 
-Personal non-commercial controller mapper. The Python application remains the runnable reference. The initial Windows target is Xbox Remote Play for GTA VI, with generic user-selected profiles for other games. No screen capture, automatic mode switching or game-specific logic.
+Universal Windows keyboard/mouse-to-Xbox controller mapper. GTA VI is the first acceptance case, not embedded logic. Existing Python code is a separate reference and rollback path; do not start both apps at once.
 
-## First hardware gate (Windows)
+## Prerequisites
 
-Close the Python mapper. Use the existing ViGEmBus driver. Install a stable Rust MSVC toolchain and the Microsoft C++ build tools if not already available. From this directory:
+- Windows x64, existing working ViGEmBus driver (no reinstall).
+- Rust stable MSVC toolchain and Microsoft C++ Build Tools / Windows SDK.
+- Only for desktop: Node 22 and WebView2. See [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/).
+
+## First build, from rust/
 
 ```powershell
 cargo generate-lockfile
-cargo fmt --all -- --check
+cargo fmt --all
 cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo test --workspace --locked
 cargo run --locked -p rewire-probe
 ```
 
-Open Windows Game Controllers (`joy.cpl`), inspect the new Xbox controller, enter `a`, `left`, `right`, or `trigger` in the probe console. Each manual test returns to neutral after one second. Enter `quit` for explicit unplug. Do not use the probe with a running game. The probe does not install drivers, suppress input or capture mouse motion. Abrupt process termination and actual Remote Play compatibility are not verified.
+Open `joy.cpl` and inspect the virtual controller, then issue a manual `a`, `left`, `right` or `trigger` command in the probe. Each returns to neutral after a second. Enter `quit`. Do not use the probe during a game. Resolve any failure before running the mapper.
 
-The lockfile needs one Cargo regeneration because the author environment has no Rust compiler or registry access. Commit that resolved lockfile and remove the CI bootstrap step before relying on reproducible locked builds.
+## Play
 
-See [architecture](../docs/rust/architecture.md), [migration plan](../docs/rust/migration-plan.md) and [verification ledger](../docs/rust/verification.md).
+```powershell
+cargo run --release --locked -p rewire-runtime
+```
 
-Next: raw input and focus handling, only after the hardware gate passes.
+A separate `%LOCALAPPDATA%\RewireNative\profiles.json` is created on first launch; existing Python config is never changed. Focus your Remote Play window and press F10. Alt+Tab neutralizes output; return to the bound window to resume or press F10 again to disarm. Press Enter in the mapper console to stop. If cursor confinement causes trouble, Ctrl+Alt+Del then Esc is the Windows emergency escape; stop the mapper.
+
+Default generic bindings: WASD left stick, mouse right stick, left/right mouse buttons RT/LT, X/Z RT/LT, Space A, E B, R X, F Y, Q/G shoulders, Shift/C stick clicks, Esc/Tab Menu/View, arrow keys D-pad. All are editable, not game actions. No vehicle/walking switches. Mouse calibration defaults are provisional.
+
+## Desktop (optional)
+
+```powershell
+cd desktop
+npm install
+npm run native:dev
+```
+
+Create, duplicate, rename and select profiles; edit bindings and mouse parameters. Stop the session before changes, save, start, and re-arm. The GUI does not process mouse motion. For local executable builds, from rust/ use `./scripts/build-native.ps1` or `./scripts/build-native.ps1 -Desktop`. No installer or driver changes.
+
+Synthetic compute benchmark: `cargo run --release --locked -p rewire-core --example aim_benchmark`. It is not a hardware latency benchmark.
+
+First build must generate the real Cargo/npm lockfiles and format Rust source. Commit those results before enforcing reproducible builds. See [architecture](../docs/rust/architecture.md), [dependency decisions](../docs/rust/dependencies.md), [migration plan](../docs/rust/migration-plan.md), and [verification ledger](../docs/rust/verification.md). No compile, CI pass or gameplay result has been established yet.
