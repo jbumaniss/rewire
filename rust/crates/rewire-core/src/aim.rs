@@ -30,6 +30,12 @@ impl Default for AimSettings {
 }
 
 impl AimSettings {
+    // Convert in f64 so an integral millisecond window is not rounded
+    // one nanosecond above its intended expiry boundary by f32 division.
+    fn sample_window(self) -> Duration {
+        Duration::from_secs_f64(f64::from(self.window_ms) / 1000.0)
+    }
+
     pub fn valid(self) -> bool {
         (0.05..=100.0).contains(&self.horizontal)
             && (0.05..=100.0).contains(&self.vertical)
@@ -94,7 +100,7 @@ pub struct Aim {
 impl Aim {
     pub fn feed(&mut self, at: Duration, dx: i32, dy: i32, settings: AimSettings) {
         if !settings.valid() { self.clear(); return; }
-        let window = Duration::from_secs_f32(settings.window_ms / 1000.0);
+        let window = settings.sample_window();
         self.x.feed(at, dx, window);
         self.y.feed(at, dy, window);
     }
@@ -105,7 +111,7 @@ impl Aim {
     /// input packet. Expire it by input time, not the output scheduler.
     pub fn tick(&mut self, now: Duration, settings: AimSettings) -> Stick {
         if !settings.valid() { self.clear(); return Stick::default(); }
-        let window = Duration::from_secs_f32(settings.window_ms / 1000.0);
+        let window = settings.sample_window();
         let elapsed = self.last_tick.replace(now)
             .map_or(window, |last| now.saturating_sub(last));
         let alpha = if settings.smoothing_ms == 0.0 { 1.0 } else {
@@ -127,6 +133,14 @@ mod tests {
     use super::*;
     fn ms(value: u64) -> Duration { Duration::from_millis(value) }
     fn linear() -> AimSettings { AimSettings { smoothing_ms: 0.0, ..Default::default() } }
+
+    #[test]
+    fn sample_window_preserves_exact_millisecond_boundaries() {
+        let settings = AimSettings::default();
+        assert_eq!(settings.sample_window(), Duration::from_millis(16));
+        let fractional = AimSettings { window_ms: 2.5, ..settings };
+        assert_eq!(fractional.sample_window(), Duration::from_micros(2500));
+    }
 
     #[test]
     fn retains_small_counts_until_time_window_expires() {

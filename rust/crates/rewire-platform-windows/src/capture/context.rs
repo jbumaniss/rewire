@@ -59,8 +59,10 @@ impl Context {
         } else if poll_hotkey {
             self.previous_hotkey = pressed(self.hotkey);
         }
-        if let Some(target) = self.activation.target() {
-            if !valid_identity(target) { self.activation.invalidate(target); }
+        if let Some(target) = self.activation.target()
+            && !valid_identity(target)
+        {
+            self.activation.invalidate(target);
         }
         let next = if self.failed.load(Ordering::Acquire) || self.stopping.load(Ordering::Acquire) {
             ActivationState::Disarmed
