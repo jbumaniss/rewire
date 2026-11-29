@@ -10,7 +10,7 @@ pub const DEFAULT_HOTKEY: u16 = 0x79; // F10
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Profile {
-    pub id: u64,
+    pub id: u32,
     pub name: String,
     pub bindings: Vec<Binding>,
     pub aim: AimSettings,
@@ -56,7 +56,7 @@ impl Profile {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Settings {
     pub version: u32,
-    pub active_profile: u64,
+    pub active_profile: u32,
     pub hotkey: u16,
     pub report_hz: u16,
     pub profiles: Vec<Profile>,

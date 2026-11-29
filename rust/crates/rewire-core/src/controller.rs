@@ -23,6 +23,13 @@ pub enum Button {
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct Buttons(u16);
 
+impl Button {
+    pub const ALL: [Self; 16] = [Self::South, Self::East, Self::West, Self::North,
+        Self::LeftShoulder, Self::RightShoulder, Self::LeftStick, Self::RightStick,
+        Self::Menu, Self::View, Self::Guide, Self::Touchpad, Self::DpadUp,
+        Self::DpadDown, Self::DpadLeft, Self::DpadRight];
+}
+
 impl Buttons {
     pub fn set(&mut self, button: Button, pressed: bool) {
         let mask = 1u16 << button as u8;

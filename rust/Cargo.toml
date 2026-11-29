@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/rewire-core", "crates/rewire-platform-windows", "crates/rewire-probe"]
+members = ["crates/rewire-core", "crates/rewire-platform-windows", "crates/rewire-probe", "crates/rewire-runtime"]
 resolver = "3"
 
 [workspace.package]

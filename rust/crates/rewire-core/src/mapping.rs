@@ -60,8 +60,8 @@ impl Mapper {
                 Control::RightTrigger => report.right_trigger = Trigger::new(1.0),
             }
         }
-        let x = (i8::from(right) - i8::from(left)) as f32;
-        let y = (i8::from(up) - i8::from(down)) as f32;
+        let x = (right as i8 - left as i8) as f32;
+        let y = (up as i8 - down as i8) as f32;
         let magnitude = x.hypot(y).max(1.0);
         report.left = Stick::new(x / magnitude, y / magnitude);
         report

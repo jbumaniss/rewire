@@ -2,6 +2,7 @@
 //! All callback state is thread-local. No driver calls or blocking queue sends.
 use rewire_core::activation::{Activation, ActivationState, WindowIdentity};
 use rewire_core::mapping::Input;
+use rewire_core::engine::InputEvent;
 use rewire_core::ownership::{Edge, Ownership};
 use rewire_core::profile::Profile;
 use std::cell::RefCell;
@@ -21,13 +22,6 @@ use windows_sys::Win32::UI::Input::{
     RIDEV_REMOVE, RIM_TYPEMOUSE, RegisterRawInputDevices,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
-
-#[derive(Debug, Clone, Copy)]
-pub enum InputEvent {
-    Activation(ActivationState),
-    Button(Input, bool),
-    Motion(i32, i32),
-}
 
 #[derive(Debug, Clone, Copy)]
 pub struct TimedEvent {
