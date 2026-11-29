@@ -60,23 +60,28 @@ fn run_inner(
     control: Arc<ActivationControl>,
 ) -> io::Result<()> {
     let mut resources = Resources::new();
-    context::install(profile, hotkey, sender, stopping.clone(), failed.clone(), control);
+    context::install(profile, hotkey, sender, stopping.clone(), failed.clone(), control.clone());
     resources.register()?;
     let mut cursor = CursorLock::default();
     ready
         .send(Ok(()))
         .map_err(|_| io::Error::other("Runtime stopped during startup"))?;
     let mut previous_target = None;
+    let mut previous_bound = None;
     let mut next_clip_refresh = Instant::now();
     loop {
         if stopping.load(Ordering::Acquire) || failed.load(Ordering::Acquire) {
             break;
         }
-        let target = with_context(|ctx| {
+        let (target, bound) = with_context(|ctx| {
             ctx.refresh(true);
-            ctx.target()
+            (ctx.target(), ctx.bound_target())
         })
-        .flatten();
+        .unwrap_or_default();
+        if bound != previous_bound {
+            control.set_target_label(bound.map(window::describe));
+            previous_bound = bound;
+        }
         let now = Instant::now();
         if target != previous_target || (target.is_some() && now >= next_clip_refresh) {
             cursor.update(target)?;

@@ -5,7 +5,7 @@ use std::ptr::null;
 use windows_sys::Win32::Foundation::{HWND, RECT};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState;
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    ClipCursor, GetForegroundWindow, GetWindowRect, GetWindowThreadProcessId,
+    ClipCursor, GetForegroundWindow, GetWindowRect, GetWindowTextW, GetWindowThreadProcessId,
 };
 
 pub(super) fn foreground() -> Option<WindowIdentity> {
@@ -20,6 +20,18 @@ pub(super) fn foreground() -> Option<WindowIdentity> {
             handle: hwnd as usize,
             process_id: pid,
         })
+    }
+}
+
+pub(super) fn describe(target: WindowIdentity) -> String {
+    let mut buffer = [0u16; 256];
+    // SAFETY: bounded local buffer; GetWindowTextW reads the foreign window caption.
+    let length = unsafe { GetWindowTextW(target.handle as HWND, buffer.as_mut_ptr(), buffer.len() as i32) };
+    let title = String::from_utf16_lossy(&buffer[..length.max(0) as usize]);
+    if title.is_empty() {
+        format!("Window 0x{:X} (PID {})", target.handle, target.process_id)
+    } else {
+        format!("{title} (PID {})", target.process_id)
     }
 }
 

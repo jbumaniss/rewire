@@ -11,8 +11,8 @@ const hint = computed(() => ({
   Stopped: 'Switch ON to start the mapper. Windows will ask for administrator permission.',
   Starting: 'Starting virtual controller. Accept the Windows permission prompt if shown.',
   Disarmed: 'Controller connected. Focus Remote Play and press the toggle key, or switch ON here.',
-  Selecting: 'Focus the intended Remote Play window now. It will be bound after five seconds.',
-  'Armed away': 'The bound window is not focused. Return to it to resume.',
+  Selecting: 'Switch to Remote Play now (or press the toggle key there). Selection expires after 20 seconds.',
+  'Armed away': 'SUSPENDED · Return to the selected window to resume.',
   Active: 'Keyboard and mouse are being translated. Alt+Tab suspends capture.',
   Stopping: 'Releasing inputs and disconnecting the virtual controller.',
   Failed: 'Mapper stopped after an error. Check the details and try again.',
@@ -29,6 +29,7 @@ const hint = computed(() => ({
     </div>
     <p class="status-hint">{{ hint }}</p>
     <div class="status-meta"><span>Profile: <b>{{ profileName }}</b></span><span>Controller: <b>{{ ['Active','Disarmed','Selecting','Armed away'].includes(snapshot.phase) ? 'Connected' : snapshot.phase === 'Stopped' ? 'Disconnected' : snapshot.phase === 'Failed' ? 'Check error' : 'Transitioning' }}</b></span></div>
+    <p v-if="snapshot.target_window" class="status-hint">Target: <strong>{{ snapshot.target_window }}</strong></p>
     <p v-if="snapshot.error" class="error">{{ snapshot.error }}</p>
   </section>
 </template>

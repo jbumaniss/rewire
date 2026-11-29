@@ -1,6 +1,7 @@
 //! Low-rate application state projection.
 use rewire_core::activation::ActivationState;
 use rewire_core::controller::{Button, ControllerReport};
+use rewire_core::mapping::Input;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -12,6 +13,14 @@ pub struct Snapshot {
     pub right: [f32; 2],
     pub triggers: [f32; 2],
     pub input_events: u64,
+    #[serde(default)]
+    pub target_window: Option<String>,
+    #[serde(default)]
+    pub keyboard_presses: u64,
+    #[serde(default)]
+    pub mouse_presses: u64,
+    #[serde(default)]
+    pub last_press: Option<Input>,
     pub changed_reports: u64,
     pub worst_input_to_report_ms: f64,
 }
@@ -26,6 +35,10 @@ impl Default for Snapshot {
             right: [0.0; 2],
             triggers: [0.0; 2],
             input_events: 0,
+            target_window: None,
+            keyboard_presses: 0,
+            mouse_presses: 0,
+            last_press: None,
             changed_reports: 0,
             worst_input_to_report_ms: 0.0,
         }

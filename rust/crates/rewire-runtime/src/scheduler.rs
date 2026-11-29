@@ -4,6 +4,7 @@ use crate::snapshot::Snapshot;
 use rewire_core::controller::ControllerOutput;
 use rewire_core::engine::{Engine, InputEvent, Publisher};
 use rewire_core::profile::Profile;
+use rewire_core::mapping::Input;
 use rewire_platform_windows::capture::TimedEvent;
 use std::fmt::Display;
 use std::sync::Mutex;
@@ -63,6 +64,7 @@ impl Schedule<'_> {
             let timeout = next_tick
                 .saturating_duration_since(now)
                 .min(MAX_RECEIVE_WAIT);
+            let mut immediate_snapshot = false;
             match receiver.recv_timeout(timeout) {
                 Ok(message) => {
                     if stop.load(Ordering::Acquire) {
@@ -84,8 +86,18 @@ impl Schedule<'_> {
                         }
                         InputEvent::Activation(_) => {
                             pending_motion = None;
+                            immediate_snapshot = true;
                         }
-                        _ => {}
+                        InputEvent::Button(input, down) => {
+                            immediate_snapshot = true;
+                            if down {
+                                match input {
+                                    Input::Key(_) => stats.keyboard_presses += 1,
+                                    Input::Mouse(_) => stats.mouse_presses += 1,
+                                }
+                                stats.last_press = Some(input);
+                            }
+                        }
                     }
                     if let Some(report) =
                         engine.handle(message.event, message.at.saturating_duration_since(origin))
@@ -118,7 +130,7 @@ impl Schedule<'_> {
                 }
                 pending_motion = None;
             }
-            if now >= next_snapshot {
+            if immediate_snapshot || now >= next_snapshot {
                 stats.report(engine.state(), engine.report());
                 *shared.lock().unwrap_or_else(|e| e.into_inner()) = stats.clone();
                 next_snapshot = now + SNAPSHOT_INTERVAL;

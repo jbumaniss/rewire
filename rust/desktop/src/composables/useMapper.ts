@@ -22,7 +22,7 @@ export function useMapper() {
   }
   async function poll() {
     await refresh()
-    if (!disposed) timer = setTimeout(poll, 120)
+    if (!disposed) timer = setTimeout(poll, 33)
   }
   async function toggle(beforeStart: () => Promise<void>) {
     busy.value = true

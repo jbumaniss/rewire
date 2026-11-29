@@ -44,17 +44,16 @@ impl Session {
                 }))
                 .unwrap_or_else(|_| Err("Runtime worker panicked".into()));
                 let mut status = thread_snapshot.lock().unwrap_or_else(|e| e.into_inner());
-                let totals = (
-                    status.input_events,
-                    status.changed_reports,
-                    status.worst_input_to_report_ms,
-                );
+                let previous = status.clone();
                 *status = Snapshot {
                     phase: (if result.is_ok() { "Stopped" } else { "Failed" }).into(),
                     error: result.err(),
-                    input_events: totals.0,
-                    changed_reports: totals.1,
-                    worst_input_to_report_ms: totals.2,
+                    input_events: previous.input_events,
+                    changed_reports: previous.changed_reports,
+                    worst_input_to_report_ms: previous.worst_input_to_report_ms,
+                    keyboard_presses: previous.keyboard_presses,
+                    mouse_presses: previous.mouse_presses,
+                    last_press: previous.last_press,
                     ..Default::default()
                 };
             })
@@ -76,6 +75,9 @@ impl Session {
             status.phase = "Stopping".into();
         } else if status.phase == "Disarmed" && self.control.selecting() {
             status.phase = "Selecting".into();
+        }
+        if matches!(status.phase.as_str(), "Active" | "Armed away") {
+            status.target_window = self.control.target_label();
         }
         status
     }

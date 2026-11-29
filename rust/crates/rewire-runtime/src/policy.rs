@@ -9,5 +9,5 @@ pub(crate) const CAPTURE_JOIN_TIMEOUT: Duration = Duration::from_secs(2);
 // Covers SDK startup, capture startup, and bounded backend/capture cleanup.
 pub(crate) const SESSION_JOIN_TIMEOUT: Duration = Duration::from_secs(90);
 pub(crate) const JOIN_POLL: Duration = Duration::from_millis(10);
-pub(crate) const SNAPSHOT_INTERVAL: Duration = Duration::from_millis(50);
+pub(crate) const SNAPSHOT_INTERVAL: Duration = Duration::from_millis(16);
 pub(crate) const MAX_RECEIVE_WAIT: Duration = Duration::from_millis(5);

@@ -14,6 +14,7 @@ use std::sync::mpsc::SyncSender;
 use std::time::{Duration, Instant};
 
 const SELECT_WINDOW_DELAY: Duration = Duration::from_secs(5);
+const SELECT_WINDOW_LIMIT: Duration = Duration::from_secs(20);
 
 pub(super) struct Context {
     activation: Activation,
@@ -36,6 +37,10 @@ thread_local! {
 impl Context {
     pub(super) fn hotkey(&self) -> u16 {
         self.hotkey
+    }
+
+    pub(super) fn bound_target(&self) -> Option<WindowIdentity> {
+        self.activation.target()
     }
 
     pub(super) fn target(&self) -> Option<WindowIdentity> {
@@ -106,10 +111,16 @@ impl Context {
                 }
                 _ => {}
             }
-            if self.select_at.is_some_and(|deadline| Instant::now() >= deadline) {
-                self.select_at = None;
-                self.activation.bind(foreground);
-                state = self.activation.update(self.previous_hotkey, foreground);
+            if let Some(deadline) = self.select_at {
+                let now = Instant::now();
+                if now >= deadline + SELECT_WINDOW_LIMIT - SELECT_WINDOW_DELAY {
+                    self.select_at = None;
+                } else if now >= deadline && foreground.is_some() {
+                    // Do not silently cancel while the desktop still has focus.
+                    self.select_at = None;
+                    self.activation.bind(foreground);
+                    state = self.activation.update(self.previous_hotkey, foreground);
+                }
             }
             self.control.set_selecting(self.select_at.is_some());
             state
