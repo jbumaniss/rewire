@@ -2,7 +2,8 @@
 import logging
 import threading
 
-from .config import load_cfg
+from .config import CFG_PATH
+from .infrastructure.persistence.json_settings import JsonSettingsRepository
 from .controllers import ControllerSession
 from .engine import Engine
 from .input_hooks import input_thread
@@ -12,13 +13,18 @@ from .win32 import u32
 
 
 def main():
-    cfg = load_cfg()
-    if cfg.get("console") not in ("ps", "xbox") and not ask_console(cfg):
-        return
-    apply_console(cfg["console"])
-    output = create_output(cfg["console"])
-    eng = Engine(cfg, output)
-    if not eng.xbox and cfg["physical_controller"]:
+    repository = JsonSettingsRepository(CFG_PATH)
+    settings = repository.load()
+    if settings.console is None:
+        console = ask_console()
+        if console is None:
+            return
+        settings = settings.with_console(console)
+        repository.save(settings)
+    apply_console(settings.console)
+    output = create_output(settings.console)
+    eng = Engine(settings, output)
+    if not eng.xbox and settings.physical_controller:
         try:
             output.set_rumble_handler(eng.real.set_rumble)
         except Exception:
@@ -32,9 +38,8 @@ def main():
         out.start()
         threading.Thread(target=eng.watch_card, daemon=True).start()
         threading.Thread(target=eng.watch_puppet, daemon=True).start()
-        if eng.cfg.get("auto_switch"):
-            threading.Thread(target=eng.watch, daemon=True).start()
-        App(eng).root.mainloop()
+        # Legacy AI detection is intentionally dormant until the detection refactor.
+        App(eng, repository).root.mainloop()
     finally:
         eng.running = False
         eng.wake.set()

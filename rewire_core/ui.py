@@ -1,13 +1,15 @@
 """Tkinter presentation and layout/settings editor."""
-import json
+from dataclasses import replace
 import os
 import subprocess
 import sys
 import tkinter as tk
 import tkinter.font as tkfont
 
-from .config import HERE, ENTRY_POINT, save_cfg
-from .mappings import VK, VK_NAME, RESERVED, MOUSE_INPUTS, TARGETS, FOOT, DRIVE, CONSOLE_TARGETS
+from .config import HERE, ENTRY_POINT
+from .application.settings_repository import SettingsRepository
+from .domain.settings import Settings, default_layout
+from .mappings import VK, VK_NAME, RESERVED, MOUSE_INPUTS, TARGETS
 from .win32 import monitors
 
 BG, PANEL, KEY, KEYHI, EDGE = "#09090b", "#111115", "#17171c", "#26262e", "#202027"
@@ -48,7 +50,7 @@ def apply_console(console):
         m["SHARE"] = ("View", "View button")
 
 
-def ask_console(cfg):
+def ask_console():
     """First start: which console? Saved, so it only asks once (change it under the sliders)."""
     pick = []
     r = tk.Tk()
@@ -77,12 +79,7 @@ def ask_console(cfg):
         l, t, rr, bb = side[0][0]
         r.geometry(f"+{l + (rr - l - r.winfo_width()) // 2}+{t + (bb - t - r.winfo_height()) // 2}")
     r.mainloop()
-    if not pick:
-        return False
-    cfg["console"] = pick[0]
-    cfg["targets"] = sorted(set(cfg.get("targets", [])) | set(CONSOLE_TARGETS[pick[0]]))
-    save_cfg(cfg)
-    return True
+    return pick[0] if pick else None
 PS_NAME = {"CROSS": "✕ Cross", "CIRCLE": "○ Circle", "SQUARE": "□ Square", "TRIANGLE": "△ Triangle",
            "L1": "L1", "R1": "R1", "L2": "L2", "R2": "R2", "L3": "L3 · left stick click",
            "R3": "R3 · right stick click", "OPTIONS": "Options", "SHARE": "Create", "TOUCHPAD": "Touchpad",
@@ -213,8 +210,9 @@ class Slider:
 
 
 class App:
-    def __init__(self, eng):
+    def __init__(self, eng, repository: SettingsRepository):
         self.eng = eng
+        self.repository = repository
         r = self.root = tk.Tk()
         r.title("Rewire")
         r.configure(bg=BG)
@@ -269,7 +267,7 @@ class App:
         bottom = tk.Frame(st, bg=BG); bottom.pack(fill="x", padx=28, pady=(16, 22))
         self.bottom = bottom
         sl = tk.Frame(bottom, bg=BG); sl.pack(side="left", fill="x", expand=True)
-        a = eng.cfg["aim"]
+        a = eng.settings.aim
         self.sliders = {}
         self.last_mode = None
         for i, (key, label, lo, hi, res) in enumerate((
@@ -277,11 +275,11 @@ class App:
                 ("anti_deadzone", "Starting push  ·  raise if tiny mouse moves do nothing", 0.0, 0.7, 0.01),
                 ("curve", "Small moves  ·  lower = small moves turn more", 0.3, 3.0, 0.05))):
             sl.columnconfigure(i, weight=1, uniform="s")
-            w = Slider(sl, label, lo, hi, res, a[key], lambda k=key: self.set_aim(k))
+            w = Slider(sl, label, lo, hi, res, getattr(a, key), lambda k=key: self.set_aim(k))
             w.c.grid(row=0, column=i, sticky="ew", padx=(0, 26), pady=(0, 6))
             self.sliders[key] = w
         foot = tk.Frame(sl, bg=BG); foot.grid(row=1, column=0, columnspan=3, sticky="ew", pady=(6, 0))
-        self.inv = tk.BooleanVar(value=a["invert_y"])
+        self.inv = tk.BooleanVar(value=a.invert_y)
         tk.Checkbutton(foot, text="Invert Y", variable=self.inv, command=lambda: self.set_aim("invert_y"),
                        bg=BG, fg=DIM, selectcolor=BG, activebackground=BG, activeforeground=FG,
                        font=self.font(9, False)).pack(side="left")
@@ -304,8 +302,8 @@ class App:
     # -- window placement: never on the main (gaming) monitor by default
     def place_window(self):
         mons = monitors()
-        saved = self.eng.cfg.get("window")
-        if isinstance(saved, list) and len(saved) == 4:
+        saved = self.eng.settings.window
+        if saved is not None:
             x, y, w, h = (int(v) for v in saved)
             if any(l <= x + 40 < r and t <= y + 20 < b for (l, t, r, b), _ in mons):
                 self.root.geometry(f"{w}x{h}+{x}+{y}")
@@ -321,9 +319,9 @@ class App:
     def save_window(self):
         try:
             self.root.update_idletasks()
-            self.eng.cfg["window"] = [self.root.winfo_x(), self.root.winfo_y(),
-                                      self.root.winfo_width(), self.root.winfo_height()]
-            save_cfg(self.eng.cfg)
+            geometry = (self.root.winfo_x(), self.root.winfo_y(),
+                        self.root.winfo_width(), self.root.winfo_height())
+            self._commit_settings(replace(self.eng.settings, window=geometry))
         except Exception:
             pass
 
@@ -450,7 +448,7 @@ class App:
         for m, b in self.tab_btns.items():
             on = m == live
             b.config(fg=BG if on else DIM, bg=(OK if self.eng.live else FG) if on else BG)
-        lays = self.eng.cfg["layouts"]
+        lays = self.eng.settings.layouts
         start = 12
         for name, k in self.keys.items():
             if k["reserved"]:
@@ -531,7 +529,7 @@ class App:
         c.create_text(26, 26, text=SHORT.get(name, name).upper(), fill=DIM, font=self.font(9), anchor="w")
         half = (W - 52) / 2
         for i, (m, where) in enumerate((("foot", "ON FOOT"), ("drive", "DRIVING"))):
-            t = self.eng.cfg["layouts"][m].get(name, [])
+            t = self.eng.settings.layouts[m].get(name, [])
             short, long, ps, col = describe(m, t)
             on = m == self.eng.mode
             x = 26 + i * half
@@ -561,7 +559,7 @@ class App:
              "DLEFT": "◀", "DRIGHT": "▶", "TOUCHPAD": "", "SHARE": "", "OPTIONS": "", "PS": "PS"}
 
     def keys_for(self, target):
-        lay = self.eng.cfg["layouts"][self.eng.mode]
+        lay = self.eng.settings.layouts[self.eng.mode]
         ks = [SHORT.get(k, k) for k, v in lay.items() if target in v]
         return " / ".join(ks[:2]) + (" …" if len(ks) > 2 else "")
 
@@ -648,7 +646,7 @@ class App:
     def paint_picker(self, W):
         c = self.ip
         name, mode = self.editing, self.view
-        cur = self.eng.cfg["layouts"][mode].get(name, [])
+        cur = self.eng.settings.layouts[mode].get(name, [])
         where = "ON FOOT" if mode == "foot" else "DRIVING"
         c.create_text(26, 28, text=f"{SHORT.get(name, name).upper()}  DOES …", fill=FG,
                       font=self.font(13), anchor="w")
@@ -721,56 +719,53 @@ class App:
             self.sync_bottom()
             self.show(self.eng.mode)
 
-    def _save_layout(self):
-        save_cfg(self.eng.cfg)
-        with self.eng.lock:
-            self.eng.rebuild_maps()
+    def _commit_settings(self, settings: Settings):
+        self.repository.save(settings)
+        self.eng.apply_settings(settings)
+
+    def _save_layout(self, layout):
+        self._commit_settings(self.eng.settings.with_layout(self.view, layout))
         self.show(self.view, self.follow)
 
     def assign(self, name, target):
-        lay = self.eng.cfg["layouts"][self.view]
-        keep_mode = "MODE" in lay.get(name, [])
+        lay = dict(self.eng.settings.layouts[self.view])
+        keep_mode = "MODE" in lay.get(name, ())
         new = ([target] if target else []) + (["MODE"] if keep_mode and target else [])
         if new:
             lay[name] = new
         else:
             lay.pop(name, None)
-        self._save_layout()
+        self._save_layout(lay)
 
     def toggle_mode_flag(self, name):
-        lay = self.eng.cfg["layouts"][self.view]
-        had = "MODE" in lay.get(name, [])
-        cur = [t for t in lay.get(name, []) if t != "MODE"] + ([] if had else ["MODE"])
+        lay = dict(self.eng.settings.layouts[self.view])
+        had = "MODE" in lay.get(name, ())
+        cur = [t for t in lay.get(name, ()) if t != "MODE"] + ([] if had else ["MODE"])
         if cur:
             lay[name] = cur
         else:
             lay.pop(name, None)
-        self._save_layout()
+        self._save_layout(lay)
 
     def reset_layout(self):
-        base = FOOT if self.view == "foot" else DRIVE
-        self.eng.cfg["layouts"][self.view] = json.loads(json.dumps(base))
-        self._save_layout()
+        self._save_layout(default_layout(self.view))
 
     def switch_console(self):
-        """Save the other console and restart Rewire, so the right virtual controller is made."""
-        cfg = self.eng.cfg
-        cfg["console"] = "ps" if self.eng.xbox else "xbox"
-        cfg["targets"] = sorted(set(cfg.get("targets", [])) | set(CONSOLE_TARGETS[cfg["console"]]))
-        save_cfg(cfg)
+        """Save the other console and restart Rewire with its virtual controller."""
+        console = "ps" if self.eng.xbox else "xbox"
+        self._commit_settings(self.eng.settings.with_console(console))
         self.quit()
         subprocess.Popen([os.path.join(os.path.dirname(sys.executable), "pythonw.exe"), ENTRY_POINT],
                          cwd=HERE)
 
     def set_aim(self, key):
-        a = self.eng.cfg["aim"]
-        a[key] = bool(self.inv.get()) if key == "invert_y" else round(self.sliders[key].value, 3)
-        save_cfg(self.eng.cfg)
+        value = bool(self.inv.get()) if key == "invert_y" else round(self.sliders[key].value, 3)
+        self._commit_settings(self.eng.settings.with_aim(key, value))
 
     # -- live refresh
     def refresh(self):
         e = self.eng
-        tk_ = e.cfg["toggle_key"]
+        tk_ = e.settings.toggle_key
         if e.live:
             self.state.config(text="PLAYING", fg=OK)
             self.sub.config(text=f"Your keys and mouse are the controller now.  {tk_} or Alt+Tab stops it.  "

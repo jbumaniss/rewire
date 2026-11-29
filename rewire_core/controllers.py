@@ -130,10 +130,10 @@ class ControllerSession:
     def start(self):
         # The upstream real-pad filter recognizes only virtual DS4 devices.
         # Polling Xbox pads can read our own X360 output back as real input.
-        if self.engine.xbox or not self.engine.cfg["physical_controller"]:
+        if self.engine.xbox or not self.engine.settings.physical_controller:
             return
         self.enabled = True
-        if self.engine.cfg["hide_physical_controller"]:
+        if self.engine.settings.hide_physical_controller:
             self.hider.start()
         self.engine.real.start()
         if self.hider.active:

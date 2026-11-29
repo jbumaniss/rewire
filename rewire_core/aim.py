@@ -1,6 +1,8 @@
 """Mouse velocity to analogue-stick conversion (upstream algorithm)."""
 import math
 
+from .domain.settings import AimSettings
+
 GAME_EXP = 1.8   # GTA 6's stick response, measured with the F9 test (2026-11-19)
 
 
@@ -59,22 +61,22 @@ class Aim:
         vx = sum(e[1] for e in ev) / win
         vy = sum(e[2] for e in ev) / win
         speed = math.hypot(vx, vy)
-        full = 6000.0 / max(a["sensitivity"], 0.05)
+        full = 6000.0 / max(a.sensitivity, 0.05)
         # start at 3 % of full speed, but once moving keep going down to 1 %: a slow scoped-in hand sat
         # right on one line and the stick flickered between 0 and the starting push (choppy, "snaps back")
         if speed < full * (0.01 if getattr(self, "moving", False) else 0.03):
             self.moving = False
             return 0, 0
         self.moving = True
-        adz = min(max(a["anti_deadzone"], 0.0), 0.9)
-        d = min(1.0, speed / full) ** max(a["curve"], 0.2)
+        adz = min(max(a.anti_deadzone, 0.0), 0.9)
+        d = min(1.0, speed / full) ** max(a.curve, 0.2)
         out = min(1.0, adz + (1 - adz) * d)
         return round(vx / speed * out * 127), round(vy / speed * out * 127)
 
-    def step(self, now, dt, a):
+    def step(self, now, dt, a: AimSettings, *, ramp_ms: float = 0.0):
         """Returns the stick as two bytes offsets (-127..127), x right, y down (mouse sense)."""
-        win = min(max(a["window_ms"], 24.0), 60.0) / 1000.0   # under ~24 ms the stick flickers between reports
-        ramp = max(a.get("ramp_ms", 0.0), 0.0) / 1000.0
+        win = min(max(a.window_ms, 24.0), 60.0) / 1000.0   # under ~24 ms the stick flickers between reports
+        ramp = max(ramp_ms, 0.0) / 1000.0
         max_lag = 0.15 if ramp else 0.05     # how far behind the camera may fall before the rest is dropped
         idle = 0.15 if ramp else 0.06        # how long it may keep catching up after the mouse stops
         ev = self.ev
@@ -94,9 +96,9 @@ class Aim:
             left = 1.0 - (now - t) / win
             px += dx * left; py += dy * left
         vx /= win; vy /= win
-        full = 6000.0 / max(a["sensitivity"], 0.05)   # counts/s that = full tilt
-        adz = min(max(a["anti_deadzone"], 0.0), 0.9)
-        curve = max(a["curve"], 0.2)
+        full = 6000.0 / max(a.sensitivity, 0.05)   # counts/s that = full tilt
+        adz = min(max(a.anti_deadzone, 0.0), 0.9)
+        curve = max(a.curve, 0.2)
         ex, ey = self.debt_x - px, self.debt_y - py   # what the window won't cover by itself
         cap = full * max_lag
         e = math.hypot(ex, ey)

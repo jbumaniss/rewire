@@ -12,6 +12,7 @@ import traceback
 
 from .application.controller_output import ControllerOutput
 from .domain.controller_state import ControllerState
+from .domain.settings import Settings
 from .activation import WindowActivation
 from .aim import Aim
 from .config import HERE
@@ -20,9 +21,9 @@ from .mappings import BUTTON_TARGETS, VK, VK_NAME
 from .win32 import u32, foreground_window, key_pressed, hide_point
 
 class Engine:
-    def __init__(self, cfg, output: ControllerOutput):
-        self.cfg = cfg
-        self.xbox = cfg.get("console") == "xbox"
+    def __init__(self, settings: Settings, output: ControllerOutput):
+        self.settings = settings
+        self.xbox = settings.console == "xbox"
         self.output = output
         self.real = RealPad(self)
         self.lock = threading.Lock()
@@ -56,12 +57,17 @@ class Engine:
         return self.activation.armed
 
     def rebuild_maps(self):
-        self.toggle_vk = VK[self.cfg["toggle_key"]]
-        lays = self.cfg["layouts"]
+        self.toggle_vk = VK[self.settings.toggle_key]
+        lays = self.settings.layouts
         self.bound = set(lays["foot"]) | set(lays["drive"])
 
+    def apply_settings(self, settings: Settings):
+        with self.lock:
+            self.settings = settings
+            self.rebuild_maps()
+
     def layout(self):
-        return self.cfg["layouts"][self.mode]
+        return self.settings.layouts[self.mode]
 
     def flip_mode(self):
         self.mode = "drive" if self.mode == "foot" else "foot"
@@ -135,7 +141,7 @@ class Engine:
         """Reads detect.py's verdicts and switches on foot / driving by itself."""
         try:
             exe = os.path.join(os.path.dirname(sys.executable), "python.exe")
-            proc = subprocess.Popen([exe, os.path.join(HERE, "detect.py"), "--live", *self.cfg["targets"]],
+            proc = subprocess.Popen([exe, os.path.join(HERE, "detect.py"), "--live", *self.settings.targets],
                                     stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
                                     creationflags=0x08000000 | 0x00004000)   # no window, below-normal priority
         except OSError:
@@ -205,7 +211,7 @@ class Engine:
     def start_swipe(self):
         """The same mouse movement at three speeds, each with the ramp fix off then on, left then
         right. If the fix works, every swipe turns the camera the same amount."""
-        full = 6000.0 / max(self.cfg["aim"]["sensitivity"], 0.05)
+        full = 6000.0 / max(self.settings.aim.sensitivity, 0.05)
         counts = 0.32 * full                 # one swipe = 0.32 s of full tilt worth of turn
         t = time.perf_counter() + 1.0
         steps = []
@@ -353,18 +359,18 @@ class Engine:
             ctypes.windll.winmm.timeEndPeriod(1)
 
     def tick(self, now, dt):
-        a = self.cfg["aim"]
         with self.lock:
+            a = self.settings.aim
+            ramp_ms = 0.0
             if self.swipe and self.live:
-                a = dict(a)
                 for s0, s1, cps, rmp in self.swipe:
                     if s0 <= now < s1:
                         self.aim.feed(now, cps * dt, 0.0)
                     if s0 <= now < s1 + 1.0:
-                        a["ramp_ms"] = rmp
+                        ramp_ms = rmp
                 if now > self.swipe[-1][1] + 1.2:
                     self.swipe = None
-            bx, by = self.aim.step(now, dt, a) if self.live else (0, 0)
+            bx, by = self.aim.step(now, dt, a, ramp_ms=ramp_ms) if self.live else (0, 0)
             st = self.stat
             if self.live:
                 st[3] += 1
@@ -400,7 +406,7 @@ class Engine:
         else:
             self.steer = 0.0
         # right stick from mouse velocity
-        if a["invert_y"]:
+        if a.invert_y:
             by = -by
         rx, ry = bx / 127.0, -by / 127.0
         if self.calib:
