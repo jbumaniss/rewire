@@ -1,4 +1,4 @@
-name: Rust verification
+name: VGT Rust verification
 
 on:
   push:
@@ -40,7 +40,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: runner.os == 'Windows' && success()
         with:
-          name: native-windows
+          name: native-windows-without-driver-bridge
           path: |
             rust/target/release/rewire-runtime.exe
             rust/target/release/rewire-probe.exe
@@ -66,5 +66,5 @@ jobs:
             rust/desktop/src-tauri/Cargo.lock
       - uses: actions/upload-artifact@v4
         with:
-          name: desktop-windows
+          name: desktop-preview-without-driver-bridge
           path: rust/desktop/src-tauri/target/release/rewire-desktop.exe

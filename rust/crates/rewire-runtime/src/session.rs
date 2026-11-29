@@ -3,7 +3,7 @@ use rewire_core::activation::ActivationState;
 use rewire_core::controller::{Button, ControllerReport};
 use rewire_core::engine::{Engine, InputEvent, Publisher};
 use rewire_core::profile::{Profile, Settings};
-use rewire_platform_windows::{capture, xbox::XboxOutput};
+use rewire_platform_windows::{capture, hidmaestro::XboxOutput};
 use serde::Serialize;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError};

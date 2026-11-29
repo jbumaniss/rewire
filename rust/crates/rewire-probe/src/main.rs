@@ -9,14 +9,14 @@ fn main() -> std::process::ExitCode {
 
 #[cfg(not(windows))]
 fn main() -> std::process::ExitCode {
-    eprintln!("This hardware probe requires Windows and an installed ViGEmBus driver.");
+    eprintln!("This hardware probe requires Windows and the official HIDMaestro bridge.");
     std::process::ExitCode::FAILURE
 }
 
 #[cfg(windows)]
 fn run() -> Result<(), Box<dyn std::error::Error>> {
     use rewire_core::controller::{Button, ControllerOutput, ControllerReport, Stick, Trigger};
-    use rewire_platform_windows::xbox::XboxOutput;
+    use rewire_platform_windows::hidmaestro::XboxOutput;
     use std::io::{self, BufRead, Write};
     use std::time::Duration;
 

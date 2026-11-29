@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <AssemblyName>vgt-hidmaestro</AssemblyName>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <SelfContained>true</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="HIDMaestro.Core">
+      <HintPath>$(HidMaestroSdk)</HintPath>
+      <Private>true</Private>
+    </Reference>
+  </ItemGroup>
+  <Target Name="VerifySdkPath" BeforeTargets="ResolveAssemblyReferences">
+    <Error Condition="'$(HidMaestroSdk)' == '' Or !Exists('$(HidMaestroSdk)')" Text="Supply -p:HidMaestroSdk=ABSOLUTE_PATH_TO_OFFICIAL_HIDMaestro.Core.dll (release 2.4.1)." />
+  </Target>
+</Project>
