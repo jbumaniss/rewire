@@ -131,6 +131,9 @@ fn elevate(path: &std::path::Path, args: &str) -> Result<(), String> {
 }
 
 fn configure(stream: &TcpStream) -> io::Result<()> {
+    // Winsock accepted sockets inherit the listener's nonblocking mode.
+    // The request/reply protocol uses blocking reads with explicit timeouts.
+    stream.set_nonblocking(false)?;
     stream.set_read_timeout(Some(IO_TIMEOUT))?;
     stream.set_write_timeout(Some(IO_TIMEOUT))?;
     stream.set_nodelay(true)
@@ -194,13 +197,40 @@ fn run(path: PathBuf, requests: mpsc::Receiver<Request>, shared: &Mutex<Snapshot
             command = "on";
             enable_when_ready = false;
         }
-        writeln!(stream, "{command}").map_err(|e| e.to_string())?;
-        let line = read_message(&mut reader, 8192).map_err(|e| e.to_string())?
+        writeln!(stream, "{command}").map_err(|e| format!("Mapper {command} write: {e}"))?;
+        let line = read_message(&mut reader, 8192).map_err(|e| format!("Mapper {command} response: {e}"))?
             .ok_or("Mapper disconnected before reporting its final status")?;
         let status: Snapshot = serde_json::from_str(&line).map_err(|e| e.to_string())?;
         ready = status.phase != "Starting";
         let terminal = matches!(status.phase.as_str(), "Stopped" | "Failed");
         *shared.lock().unwrap_or_else(|e| e.into_inner()) = status;
         if terminal { return Ok(()); }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Read;
+
+    #[test]
+    fn accepted_connection_waits_for_delayed_reply() {
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let mut peer = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let (mut stream, _) = listener.accept().unwrap();
+        configure(&stream).unwrap();
+        let worker = thread::spawn(move || {
+            peer.set_read_timeout(Some(IO_TIMEOUT)).unwrap();
+            let mut request = [0; 7];
+            peer.read_exact(&mut request).unwrap();
+            assert_eq!(&request, b"status\n");
+            thread::sleep(Duration::from_millis(100));
+            peer.write_all(b"ready\n").unwrap();
+        });
+        stream.write_all(b"status\n").unwrap();
+        let mut reader = BufReader::new(stream);
+        assert_eq!(read_message(&mut reader, 128).unwrap().as_deref(), Some("ready"));
+        worker.join().unwrap();
     }
 }
