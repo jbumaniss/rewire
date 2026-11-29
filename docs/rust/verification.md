@@ -12,6 +12,6 @@ Baseline: Python commit 4e384e7982191d5dcfb0954c394b82f7e5083073.
 | Performance comparison | Pending | No measurements |
 | Tauri/Vue UI and installer | Planned | Not scaffolded |
 
-Scope decision: one universal editable mapping, no screen capture, game detection or automatic mode switching. This is a requirements and architecture change only; no Rust runtime code was changed.
+Scope decision: multiple named persistent profiles, one explicitly selected active mapping, no screen capture, game detection or automatic mode switching. This is a requirements and architecture change only; no Rust runtime code was changed.
 
 No claim of working Rust Remote Play functionality is made at this stage.

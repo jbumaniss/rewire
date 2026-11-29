@@ -6,7 +6,7 @@ Status: proposed architecture; only the portable controller and activation found
 
 Windows x64 first. Xbox Remote Play is the initial compatibility gate; DualShock 4 is the next backend. A controller mapper cannot exceed the game's own camera turn-rate limit or eliminate network/display latency. No custom kernel driver, automatic gameplay actions, cloud service, or mandatory Python runtime. Preserve the original license and attribution.
 
-The product is a universal keyboard/mouse-to-controller mapper, not a GTA-specific utility. One active, user-editable mapping is sufficient for the initial release. A physical input maps to the same controller control regardless of gameplay context. The game interprets that controller control. No car/walking layouts, automatic mode switching, screenshots, image recognition, AI classification, or game-specific behaviour are in scope. Optional manually selected saved profiles can be considered later, but are not required to use the mapper.
+The product is a universal keyboard/mouse-to-controller mapper, not a GTA-specific utility. Support multiple named, persistent, user-editable profiles from the first settings implementation. Exactly one profile is active at any time, selected explicitly by the user. A physical input maps to the same controller control regardless of gameplay context. The game interprets that controller control. No car/walking layouts, automatic mode switching, screenshots, image recognition, AI classification, or game-specific behaviour are in scope. Profiles are data, not game-specific code. A profile may be named after a game, but the runtime never recognizes or inspects the game to change behavior.
 
 ## Components
 
@@ -15,7 +15,9 @@ flowchart TD
     UI["Vue + TypeScript (planned)"] <-->|"Tauri commands and snapshots"| APP["Application facade"]
     APP --> CORE["Portable runtime core"]
     WIN["Windows input and focus adapter"] --> CORE
-    CORE --> PROFILE["User-defined bindings"]
+    APP --> STORE["Saved profiles"]
+    STORE -->|Explicit selection| PROFILE["Active profile snapshot"]
+    PROFILE --> CORE
     CORE --> AIM["Calibrated mouse translation"]
     CORE --> STATE["Controller report"]
     STATE --> PORT["Controller output port"]
@@ -65,6 +67,22 @@ Only create additional crates when their functionality is implemented. No empty 
 6. Do not include window capture or game-state detection. Neither is necessary to translate physical inputs into controller reports. No screen-capture dependencies or automatic layout changes.
 7. Preserve physical-controller forwarding as a later opt-in feature. No HidHide global changes until ownership/rollback has been proved.
 
+## Profile model
+
+```mermaid
+flowchart LR
+    UI["Profile manager"] --> R["Profile repository"]
+    R --> P1["Named profile A"]
+    R --> P2["Named profile B"]
+    R --> P3["Named profile C"]
+    UI -->|Select profile ID| A["Application service"]
+    R --> A
+    A -->|Validated immutable snapshot| M["Generic mapper"]
+    M --> O["Controller report"]
+```
+
+A profile has a stable ID, user-defined name, keyboard/mouse bindings and mouse translation settings (horizontal/vertical sensitivity, deadzone compensation, curve, smoothing and inversion as supported by the translator). A generic default is supplied as editable data. Create, rename, duplicate, edit, delete and explicitly select profiles. Never require a specific game name or executable. Profile selection and changes to bindings must clear transient input and submit a neutral report before activating a new snapshot; on failure the runtime disarms. A held key must not become a new action until released and pressed again. Keep the settings schema versioned and save atomically. Import legacy Python layouts individually if supported; do not overwrite the Python configuration.
+
 ## Runtime invariants
 
 - A hotkey binds a specific HWND/PID; another foreground window cannot activate it.
@@ -75,7 +93,7 @@ Only create additional crates when their functionality is implemented. No empty 
 - The output worker exclusively owns its controller; shutdown and restart require acknowledged release. External driver failure may prevent a neutral report, so failure is surfaced and target disposal attempted.
 - Native callbacks and UI never wait on logging or persistence.
 - Mapping rules use controller controls rather than game actions. Keyboard movement maps to left-stick directions; mouse relative movement maps to the right stick; users can bind keyboard and mouse buttons to triggers and other controller buttons. No game constants in the scheduler.
-- Keep generic adjustable mouse translation (sensitivity, deadzone compensation and axis inversion), without automatically selecting gameplay-dependent tuning. Optional manually selected profiles are a future feature.
+- Keep generic adjustable mouse translation (sensitivity, deadzone compensation and axis inversion), without automatically selecting gameplay-dependent tuning. Each profile owns its bindings and mouse translation settings; global settings own the activation shortcut, controller backend and selected profile ID.
 - No input capture until startup completes. No global input suppression while disarmed beyond ownership of already captured press/release pairs.
 - All unsafe Windows calls belong to documented platform adapter blocks. Driver or thread lifetime is tested on Windows, not inferred from Rust ownership.
 

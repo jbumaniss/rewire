@@ -8,15 +8,15 @@ Reference branch: feature/modular-xbox-foundation. Do not merge or remove Python
 | 1 | Native controller probe | Existing ViGEmBus; virtual Xbox 360 visible in joy.cpl/XInput; correct buttons/axes; neutral on exit; no driver install |
 | 2 | Native input and focus | Relative counts verified; F10 bind/disarm; focus loss releases; short presses; no swallowed unrelated input; bounded queues |
 | 3 | Headless runtime | Fake adapters test lifecycle, mapping, controller failure, overflow, disconnect, focus transitions and shutdown |
-| 4 | Settings and bindings | Versioned Serde schema; one editable universal mapping; atomic writes; optionally import a user-selected legacy layout without modifying Python config |
+| 4 | Settings and bindings | Versioned Serde schema; multiple named persistent profiles with explicit selection, independent bindings and mouse settings, safe profile transitions; atomic writes; optionally import a user-selected legacy layout without modifying Python config |
 | 5 | Measured mouse translation | Compare legacy and candidate translators, small motion/reversals/saturation, adjustable generic sensitivity and deadzone; no invented optimum |
-| 6 | Desktop | Tauri + Vue UI, typed IPC, controller preview and binding editor; core independent of webview |
+| 6 | Desktop | Tauri + Vue UI, typed IPC, controller preview, profile management and binding editor; core independent of webview |
 | 7 | Additional controller support | Evaluate DS4 and opt-in physical controller forwarding independently; no screen capture or detection |
 | 8 | Packaging and release | CI artifacts, installer, no Python dependency, driver prerequisite documented, clean-machine tests and license review |
 
 ## Scope and compatibility
 
-One fixed user-selected binding set is the baseline. For example, W can always mean left-stick up, while acceleration uses a separately bound right trigger. These are illustrative bindings, not mandatory keys. Do not carry over automatic mode switching, vehicle detection, mode-dependent macros or special GTA actions. Importing an old on-foot/driving configuration requires an explicit choice of layout rather than guessing. Manual saved profiles may be added later if needed.
+One explicitly selected binding profile is active at a time. Users can create and save different profiles for different games or preferences. For example, W can always mean left-stick up, while acceleration uses a separately bound right trigger. These are illustrative bindings, not mandatory keys. Do not carry over automatic mode switching, vehicle detection, mode-dependent macros or special GTA actions. Importing an old on-foot/driving configuration requires an explicit choice of layout rather than guessing. Manual saved profiles are part of stage 4, not an optional later feature. Tests must cover profile CRUD, independent settings, persistence, invalid selection and switching while inputs are held.
 
 ## Benchmark protocol
 
