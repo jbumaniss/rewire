@@ -58,10 +58,7 @@ pub fn run(args: impl Iterator<Item = OsString>) -> Result<(), String> {
             return Err(error);
         }
     };
-    loop {
-        let Some(line) = read_message(&mut reader, 128).map_err(|e| e.to_string())? else {
-            break;
-        };
+    while let Some(line) = read_message(&mut reader, 128).map_err(|e| e.to_string())? {
         match line.as_str() {
             "status" => {}
             "on" => session.request_activation(true),
