@@ -14,7 +14,7 @@ DEFAULTS = {
     "toggle_key": "F10",
     "physical_controller": False,
     "hide_physical_controller": False,
-    # Remote Play apps Rewire drives. Add yours (e.g. chiaki-ng) by its .exe name.
+    # Legacy executable list for the optional image detector; not activation.
     "targets": ["veyra_qml_ui.exe"],
     "layouts": {"foot": FOOT, "drive": DRIVE},
     # window_ms = one game frame: 16 for a 60 fps game, 33 for 30 fps

@@ -30,6 +30,8 @@ class Aim:
         self.debt_x = self.debt_y = 0.0
         self.wx = self.wy = 0.0
         self.moving = False
+        self.sx = self.sy = 0.0
+        self.last = 0.0
 
     def feed(self, t, dx, dy):
         self.ev.append((t, dx, dy))

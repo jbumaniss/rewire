@@ -31,7 +31,7 @@ def main():
         eng.running = False
         eng.wake.set()
         if out.is_alive():
-            out.join()
+            out.join(timeout=1)
         if eng.eyes_proc:
             eng.eyes_proc.kill()
         controllers.stop()

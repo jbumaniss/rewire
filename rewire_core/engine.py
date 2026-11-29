@@ -284,6 +284,8 @@ class Engine:
         with self.lock:
             self.down.clear(); self.pulses.clear()
             self.aim.reset()
+            self.steer = 0.0
+            self.calib = self.swipe = self.macro = None
         self.pad.reset(); self.pad.update()
         self.rs = self.ls = (0.0, 0.0)
 
@@ -428,7 +430,7 @@ class Engine:
             if now > self.macro[-1][1]:
                 self.macro = None
         pup = self.puppet
-        if pup and time.time() < pup.get("until", 0):
+        if self.live and pup and time.time() < pup.get("until", 0):
             targets |= set(pup.get("buttons", ())) & (set(BTN) | set(SPECIAL) | {"DUP", "DDOWN", "DLEFT", "DRIGHT"})
             if lx == 0 and ly == 0:
                 lx, ly = float(pup.get("lx", 0)), float(pup.get("ly", 0))

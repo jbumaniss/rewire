@@ -11,7 +11,7 @@
 
 <p align="center">
   <img alt="Windows" src="https://img.shields.io/badge/Windows-10%20%7C%2011-0c0c0f?style=for-the-badge&logo=windows&logoColor=7fa7ff">
-  <img alt="Python" src="https://img.shields.io/badge/Python-3.10+-0c0c0f?style=for-the-badge&logo=python&logoColor=3fdcb0">
+  <img alt="Python" src="https://img.shields.io/badge/Python-3.12-0c0c0f?style=for-the-badge&logo=python&logoColor=3fdcb0">
   <img alt="License" src="https://img.shields.io/badge/License-MIT-0c0c0f?style=for-the-badge&logoColor=f08fd6">
 </p>
 
@@ -48,13 +48,10 @@ between the on-foot and driving layouts, the way F does when you enter a car.
 
 ## Highlights
 
-- **Controller and keyboard at the same time.** Plug your DualSense (or any pad) in and Rewire merges it
-  into the same virtual controller, rumble included. Grab the pad for a cutscene, the mouse for a shootout,
-  no switching or unplugging. [HidHide](https://github.com/nefarius/HidHide) hides the real pad from other
-  apps while Rewire runs, so the Remote Play app only sees one controller, and gives it back when you close Rewire.
+- **Keyboard and mouse by default.** Physical controller forwarding and HidHide are opt-in on PlayStation. Xbox uses keyboard/mouse only for now to avoid virtual controller feedback. See [architecture](docs/architecture.md).
 - **Mouse aim that feels like a mouse.** Raw mouse speed turns into stick tilt, glided so it's smooth,
   and it stops the moment your hand does. Three plain sliders: mouse speed, starting push, small moves.
-  Under 2 ms of added delay. (A controller stick has a top turning speed set by the game; past it, a
+  Local input processing and streaming latency vary. (A controller stick has a top turning speed set by the game; past it, a
   faster swipe can't turn faster.)
 - **PlayStation or Xbox.** A virtual DualShock 4 for PS Remote Play, Veyra and Chiaki, or a virtual Xbox
   controller for the Xbox app and xbox.com/play. The whole screen switches to that console's buttons.
@@ -90,22 +87,20 @@ The quick way: run `install.bat` (it does all of this). By hand:
 
 1. **Install [ViGEmBus](https://github.com/nefarius/ViGEmBus/releases)**, the virtual controller driver.
    It needs one admin prompt.
-2. **Optional, to use your controller alongside keyboard + mouse:** install
-   [HidHide](https://github.com/nefarius/HidHide/releases), then unplug and replug your controller once.
-3. **Install Python 3.10+**, then:
+2. **Optional on PlayStation:** install [HidHide](https://github.com/nefarius/HidHide/releases) only if physical-controller forwarding is desired. See the [settings](docs/architecture.md).
+3. **Install Python 3.12**, then:
+   ```powershell
+   py -3.12 -m venv .venv
+   .\.venv\Scripts\python.exe -m pip install -r requirements.txt
    ```
-   pip install -r requirements.txt
-   ```
-4. **Pair your PS5** with a Remote Play app. Rewire is built and tested against
-   [Veyra](https://github.com/Likely7/Veyra-NRVideo). For another app, add its `.exe` name to
-   `targets` in `config.json`.
-5. Run `Rewire.bat`. It opens on your second monitor if you have one, and remembers where you put it. (or `pythonw rewire.pyw`).
+4. Connect to your console with a Remote Play application.
+5. Run `Rewire.bat`, focus the game window and press F10 to bind it. No executable allowlist changes are required.
 
 ## Playing
 
 | | |
 |---|---|
-| **F10** | Arm / disarm. Rewire goes **LIVE** once your Remote Play window is in front |
+| **F10** | Bind the focused window / disarm |
 | **Alt+Tab** | Leave. Everything is released and your cursor comes back |
 | **Caps Lock** | Switch between the on-foot and driving layouts by hand (it also switches by itself) |
 | **F7** | First-person trick, in the driver's seat: phone up, close it, then spam the touchpad (needs Touch Pad Button set to Camera in GTA's settings) |
