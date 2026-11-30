@@ -117,8 +117,12 @@ impl Schedule<'_> {
             let now = Instant::now();
             if now >= next_tick {
                 next_tick = next_report_deadline(next_tick, now, interval);
+                let report = engine.tick(now.saturating_duration_since(origin));
+                if report.right.x().hypot(report.right.y()) >= 0.999 {
+                    stats.saturated_reports += 1;
+                }
                 if publisher
-                    .publish(engine.tick(now.saturating_duration_since(origin)))
+                    .publish(report)
                     .map_err(|e| e.to_string())?
                 {
                     stats.changed_reports += 1;

@@ -1,5 +1,6 @@
 //! Time-based velocity estimation; independent of controller report frequency.
 use crate::controller::Stick;
+use crate::response_curve::{accelerated_radius, response, valid_gains, valid_points};
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
 use std::time::Duration;
@@ -15,6 +16,9 @@ pub struct AimSettings {
     pub left_trigger_gain: f32,
     pub deadzone: f32,
     pub curve: f32,
+    pub response_points: Option<[f32; 3]>,
+    pub precision_gain: f32,
+    pub fast_turn_gain: f32,
     pub smoothing_ms: f32,
     pub window_ms: f32,
     pub invert_y: bool,
@@ -29,6 +33,9 @@ impl Default for AimSettings {
             left_trigger_gain: 1.0,
             deadzone: 0.0,
             curve: 1.0,
+            response_points: None,
+            precision_gain: 1.0,
+            fast_turn_gain: 1.0,
             smoothing_ms: 4.0,
             window_ms: DEFAULT_WINDOW_MS,
             invert_y: false,
@@ -50,6 +57,8 @@ impl AimSettings {
             && (0.25..=4.0).contains(&self.left_trigger_gain)
             && (0.0..=0.9).contains(&self.deadzone)
             && (0.2..=5.0).contains(&self.curve)
+            && self.response_points.is_none_or(valid_points)
+            && valid_gains(self.precision_gain, self.fast_turn_gain)
             && (0.0..=100.0).contains(&self.smoothing_ms)
             && (2.0..=60.0).contains(&self.window_ms)
     }
@@ -166,8 +175,9 @@ impl Aim {
         }
         // Optional calibrated anti-deadzone intentionally has a jump at zero.
         // It is disabled by default; no game-specific value is assumed.
-        let tilt =
-            settings.deadzone + (1.0 - settings.deadzone) * length.min(1.0).powf(settings.curve);
+        let radius = accelerated_radius(length, settings.precision_gain, settings.fast_turn_gain);
+        let tilt = settings.deadzone + (1.0 - settings.deadzone)
+            * response(radius, settings.curve, settings.response_points);
         Stick::new(
             x / length * tilt,
             y / length * tilt * if settings.invert_y { 1.0 } else { -1.0 },
@@ -281,6 +291,24 @@ mod tests {
         assert!((aimed.y() - normal.y() * 1.5).abs() < 0.000001);
         assert_eq!(aim.tick_with_trigger(ms(3), settings, false), normal);
         assert_eq!(aim.tick_with_trigger(ms(16), settings, true), Stick::default());
+    }
+
+    #[test]
+    fn fast_turn_gain_preserves_small_motion_and_reaches_full_deflection() {
+        let base = AimSettings { full_scale_cps: 1000.0, window_ms: 10.0, ..linear() };
+        let fast = AimSettings { fast_turn_gain: 2.0, ..base };
+        let mut a = Aim::default();
+        let mut b = Aim::default();
+        a.feed(ms(0), 1, 0, base);
+        b.feed(ms(0), 1, 0, fast);
+        assert_eq!(a.tick(ms(1), base), b.tick(ms(1), fast));
+        a.clear();
+        b.clear();
+        a.feed(ms(2), 7, 0, base);
+        b.feed(ms(2), 7, 0, fast);
+        assert!(a.tick(ms(3), base).x() < 1.0);
+        assert!((b.tick(ms(3), fast).x() - 1.0).abs() < 0.000001);
+        assert_eq!(b.tick(ms(12), fast), Stick::default());
     }
 
     #[test]

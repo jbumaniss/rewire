@@ -8,6 +8,7 @@ pub mod engine;
 pub mod mapping;
 pub mod ownership;
 pub mod profile;
+pub mod response_curve;
 
 /// Application-owned data directory under LOCALAPPDATA.
 pub const APP_DIRECTORY: &str = "VirtualGamepadTranslator";

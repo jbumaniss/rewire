@@ -20,6 +20,8 @@ pub struct Snapshot {
     #[serde(default)]
     pub last_press: Option<Input>,
     pub changed_reports: u64,
+    #[serde(default)]
+    pub saturated_reports: u64,
     pub worst_input_to_report_ms: f64,
 }
 
@@ -37,6 +39,7 @@ impl Default for Snapshot {
             mouse_presses: 0,
             last_press: None,
             changed_reports: 0,
+            saturated_reports: 0,
             worst_input_to_report_ms: 0.0,
         }
     }

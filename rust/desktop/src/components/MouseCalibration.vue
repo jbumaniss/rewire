@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { Aim } from '../types'
+import ResponseCurveComponent from './ResponseCurveComponent.vue'
 import { countsForSpeed, lowLatencyCalibration, mouseSpeed, responsiveCalibration } from '../services/MouseCalibrationService'
 const props = defineProps<{ aim: Aim; disabled: boolean }>()
 const numeric = (value: number) => typeof value === 'number' && Number.isFinite(value) ? value.toFixed(2) : '—'
@@ -8,12 +9,11 @@ const speed = computed({
   get: () => mouseSpeed(props.aim),
   set: value => { props.aim.full_scale_cps = countsForSpeed(value) },
 })
-const fields: { key: Exclude<keyof Aim,'invert_y'>; label: string; min: number; max: number; step: number }[] = [
+const fields: { key: Exclude<keyof Aim,'invert_y' | 'response_points'>; label: string; min: number; max: number; step: number }[] = [
   {key:'horizontal',label:'Horizontal multiplier',min:0.05,max:100,step:0.05},
   {key:'vertical',label:'Vertical multiplier',min:0.05,max:100,step:0.05},
   {key:'full_scale_cps',label:'Full-scale counts/sec',min:100,max:100000,step:1},
   {key:'deadzone',label:'Deadzone compensation',min:0,max:0.9,step:0.05},
-  {key:'curve',label:'Response curve',min:0.2,max:5,step:0.05},
   {key:'smoothing_ms',label:'Smoothing (ms)',min:0,max:100,step:0.5},
   {key:'window_ms',label:'Sample window / idle release (ms)',min:2,max:60,step:1},
 ]
@@ -30,7 +30,8 @@ const fields: { key: Exclude<keyof Aim,'invert_y'>; label: string; min: number; 
       <label>LT-held sensitivity <b>{{ numeric(aim.left_trigger_gain) }}×</b><input v-model.number="aim.left_trigger_gain" type="range" min="0.25" max="4" step="0.05"></label>
       <p class="muted">1.00× keeps the same translation sensitivity when LT is held. Increase to compensate for a game's slower aiming camera.</p>
       <label>Small-movement compensation <b>{{ numeric(aim.deadzone) }}</b><input v-model.number="aim.deadzone" type="range" min="0" max="0.9" step="0.05"></label>
-      <label>Response curve <b>{{ numeric(aim.curve) }}</b><input v-model.number="aim.curve" type="range" min="0.2" max="5" step="0.05"></label>
+      <label v-if="!aim.response_points">Legacy response curve <b>{{ numeric(aim.curve) }}</b><input v-model.number="aim.curve" type="range" min="0.2" max="5" step="0.05"></label>
+      <ResponseCurveComponent :aim="aim" @change="Object.assign(aim, $event)"/>
       <label>Smoothing <b>{{ numeric(aim.smoothing_ms) }} ms</b><input v-model.number="aim.smoothing_ms" type="range" min="0" max="100" step="0.5"></label>
       <label>Motion window <b>{{ numeric(aim.window_ms) }} ms</b><input v-model.number="aim.window_ms" type="range" min="2" max="60" step="1"></label>
       <p class="muted">A shorter window reduces motion tail but can cause pulsing with low-polling mice. Try 10 ms first; smoothing can be zero.</p>

@@ -20,6 +20,9 @@ export function responsiveCalibration(aim: Aim): Aim {
     left_trigger_gain: 1.5,
     deadzone: 0.10,
     curve: 0.80,
+    response_points: null,
+    precision_gain: 1,
+    fast_turn_gain: 1,
   }
 }
 
