@@ -116,7 +116,7 @@ impl Schedule<'_> {
             }
             let now = Instant::now();
             if now >= next_tick {
-                next_tick = now + interval;
+                next_tick = next_report_deadline(next_tick, now, interval);
                 if publisher
                     .publish(engine.tick(now.saturating_duration_since(origin)))
                     .map_err(|e| e.to_string())?
@@ -137,5 +137,27 @@ impl Schedule<'_> {
             }
         }
         Ok(())
+    }
+}
+
+/// Preserve the scheduled cadence after a small delay; skip missed ticks rather
+/// than emitting a burst of stale reports after a stall.
+fn next_report_deadline(previous: Instant, now: Instant, interval: Duration) -> Instant {
+    let next = previous + interval;
+    if next <= now { now + interval } else { next }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn small_delays_do_not_accumulate_and_stalls_do_not_burst() {
+        let origin = Instant::now();
+        let period = Duration::from_millis(4);
+        let due = origin + period;
+        assert_eq!(next_report_deadline(due, due + Duration::from_millis(1), period), origin + period * 2);
+        let late = due + Duration::from_millis(20);
+        assert_eq!(next_report_deadline(due, late, period), late + period);
     }
 }

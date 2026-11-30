@@ -12,6 +12,7 @@ pub struct AimSettings {
     pub horizontal: f32,
     pub vertical: f32,
     pub full_scale_cps: f32,
+    pub left_trigger_gain: f32,
     pub deadzone: f32,
     pub curve: f32,
     pub smoothing_ms: f32,
@@ -25,6 +26,7 @@ impl Default for AimSettings {
             horizontal: 1.0,
             vertical: 1.0,
             full_scale_cps: 12000.0,
+            left_trigger_gain: 1.0,
             deadzone: 0.0,
             curve: 1.0,
             smoothing_ms: 4.0,
@@ -45,6 +47,7 @@ impl AimSettings {
         (0.05..=100.0).contains(&self.horizontal)
             && (0.05..=100.0).contains(&self.vertical)
             && (100.0..=100000.0).contains(&self.full_scale_cps)
+            && (0.25..=4.0).contains(&self.left_trigger_gain)
             && (0.0..=0.9).contains(&self.deadzone)
             && (0.2..=5.0).contains(&self.curve)
             && (0.0..=100.0).contains(&self.smoothing_ms)
@@ -128,6 +131,16 @@ impl Aim {
     /// Keep recent motion across output ticks, including ticks with no new
     /// input packet. Expire it by input time, not the output scheduler.
     pub fn tick(&mut self, now: Duration, settings: AimSettings) -> Stick {
+        self.tick_with_trigger(now, settings, false)
+    }
+
+    /// Apply the optional LT gain before radial saturation and the response curve.
+    pub fn tick_with_trigger(
+        &mut self,
+        now: Duration,
+        settings: AimSettings,
+        left_trigger: bool,
+    ) -> Stick {
         if !settings.valid() {
             self.clear();
             return Stick::default();
@@ -142,8 +155,11 @@ impl Aim {
         } else {
             -(-elapsed.as_secs_f32() * 1000.0 / settings.smoothing_ms).exp_m1()
         };
-        let x = self.x.velocity(now, window, alpha) * settings.horizontal / settings.full_scale_cps;
-        let y = self.y.velocity(now, window, alpha) * settings.vertical / settings.full_scale_cps;
+        let gain = if left_trigger { settings.left_trigger_gain } else { 1.0 };
+        let x = self.x.velocity(now, window, alpha) * settings.horizontal * gain
+            / settings.full_scale_cps;
+        let y = self.y.velocity(now, window, alpha) * settings.vertical * gain
+            / settings.full_scale_cps;
         let length = x.hypot(y);
         if length == 0.0 || !length.is_finite() {
             return Stick::default();
@@ -235,6 +251,22 @@ mod tests {
         assert!(aim.tick(ms(3), settings).x() < 0.0);
         aim.clear();
         assert_eq!(aim.tick(ms(4), settings), Stick::default());
+    }
+
+    #[test]
+    fn trigger_gain_is_reversible_and_does_not_create_idle_motion() {
+        let settings = AimSettings {
+            left_trigger_gain: 1.5,
+            ..linear()
+        };
+        let mut aim = Aim::default();
+        aim.feed(ms(0), 20, 10, settings);
+        let normal = aim.tick(ms(1), settings);
+        let aimed = aim.tick_with_trigger(ms(2), settings, true);
+        assert!((aimed.x() - normal.x() * 1.5).abs() < 0.000001);
+        assert!((aimed.y() - normal.y() * 1.5).abs() < 0.000001);
+        assert_eq!(aim.tick_with_trigger(ms(3), settings, false), normal);
+        assert_eq!(aim.tick_with_trigger(ms(16), settings, true), Stick::default());
     }
 
     #[test]

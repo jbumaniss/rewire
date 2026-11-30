@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { Aim } from '../types'
+import { responsiveCalibration } from '../services/MouseCalibrationService'
 const props = defineProps<{ aim: Aim; disabled: boolean }>()
 const numeric = (value: number) => typeof value === 'number' && Number.isFinite(value) ? value.toFixed(2) : '—'
 const speed = computed({
@@ -21,7 +22,10 @@ const fields: { key: Exclude<keyof Aim,'invert_y'>; label: string; min: number; 
   <section class="panel calibration-panel">
     <h2>Mouse sensitivity</h2>
     <fieldset :disabled="disabled">
+      <button type="button" @click="Object.assign(aim, responsiveCalibration(aim))">Apply responsive preset</button>
       <label>Mouse speed <b>{{ (12000 / aim.full_scale_cps).toFixed(2) }}×</b><input v-model.number="speed" type="range" :min="Math.log2(0.12)" :max="Math.log2(120)" step="0.05"></label>
+      <label>LT-held sensitivity <b>{{ numeric(aim.left_trigger_gain) }}×</b><input v-model.number="aim.left_trigger_gain" type="range" min="0.25" max="4" step="0.05"></label>
+      <p class="muted">1.00× keeps the same translation sensitivity when LT is held. Increase to compensate for a game's slower aiming camera.</p>
       <label>Small-movement compensation <b>{{ numeric(aim.deadzone) }}</b><input v-model.number="aim.deadzone" type="range" min="0" max="0.9" step="0.01"></label>
       <label>Response curve <b>{{ numeric(aim.curve) }}</b><input v-model.number="aim.curve" type="range" min="0.2" max="5" step="0.05"></label>
       <label class="check"><input v-model="aim.invert_y" type="checkbox"> Invert vertical axis</label>

@@ -2,7 +2,7 @@
 use crate::activation_service::ActivationState;
 use crate::aim::Aim;
 use crate::controller::{ControllerOutput, ControllerReport, Stick};
-use crate::mapping::{Input, Mapper};
+use crate::mapping::{Control, Input, Mapper};
 use crate::profile::Profile;
 use std::time::Duration;
 
@@ -72,7 +72,8 @@ impl Engine {
 
     pub fn tick(&mut self, now: Duration) -> ControllerReport {
         if self.state == ActivationState::Active {
-            self.right = self.aim.tick(now, self.profile.aim);
+            let trigger = self.mapper.control_active(&self.profile.bindings, Control::LeftTrigger);
+            self.right = self.aim.tick_with_trigger(now, self.profile.aim, trigger);
         }
         self.report()
     }
@@ -211,6 +212,26 @@ mod tests {
             Duration::ZERO,
         );
         assert_eq!(engine.report(), ControllerReport::default());
+    }
+
+    #[test]
+    fn left_trigger_gain_follows_mapping_not_physical_mouse_button() {
+        let mut profile = Profile::generic();
+        profile.aim.left_trigger_gain = 1.5;
+        profile.aim.smoothing_ms = 0.0;
+        let mut engine = Engine::new(profile);
+        engine.handle(InputEvent::Activation(ActivationState::Active), Duration::ZERO);
+        engine.handle(InputEvent::Motion(20, 0), Duration::ZERO);
+        let normal = engine.tick(Duration::from_millis(1)).right.x();
+        // Z and right mouse button both map to LT in the generic profile.
+        engine.handle(InputEvent::Button(Input::Key(0x5A), true), Duration::from_millis(2));
+        let boosted = engine.tick(Duration::from_millis(2)).right.x();
+        assert!((boosted - normal * 1.5).abs() < 0.000001);
+        engine.handle(InputEvent::Button(Input::Mouse(2), true), Duration::from_millis(3));
+        engine.handle(InputEvent::Button(Input::Key(0x5A), false), Duration::from_millis(3));
+        assert_eq!(engine.tick(Duration::from_millis(3)).right.x(), boosted);
+        engine.handle(InputEvent::Button(Input::Mouse(2), false), Duration::from_millis(4));
+        assert_eq!(engine.tick(Duration::from_millis(4)).right.x(), normal);
     }
 
     #[test]

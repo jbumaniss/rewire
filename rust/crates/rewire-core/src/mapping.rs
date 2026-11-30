@@ -46,6 +46,10 @@ impl Mapper {
         self.held.clear();
     }
 
+    pub fn control_active(&self, bindings: &[Binding], control: Control) -> bool {
+        bindings.iter().any(|binding| binding.control == control && self.held.contains(&binding.input))
+    }
+
     pub fn report(&self, bindings: &[Binding], right: Stick) -> ControllerReport {
         let mut report = ControllerReport {
             right,
