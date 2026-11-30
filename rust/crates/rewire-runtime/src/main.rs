@@ -25,6 +25,14 @@ fn run() -> Result<(), String> {
         }
         return rewire_platform_windows::capture::run_cursor_guard().map_err(|error| error.to_string());
     }
+    if args.peek().is_some_and(|arg| arg == "--restore-cursor") {
+        args.next();
+        if args.next().is_some() {
+            return Err("Invalid cursor recovery arguments".into());
+        }
+        return rewire_platform_windows::capture::restore_cursor_theme()
+            .map_err(|error| error.to_string());
+    }
     if args.peek().is_some_and(|arg| arg == "--desktop") {
         args.next();
         return rewire_runtime::desktop_link::run(args);

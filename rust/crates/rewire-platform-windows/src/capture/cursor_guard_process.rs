@@ -11,6 +11,7 @@ use std::time::{Duration, Instant};
 pub const CURSOR_GUARD_ARGUMENT: &str = "--cursor-visibility-guard";
 const CREATE_NO_WINDOW: u32 = 0x08000000;
 const RESPONSE_TIMEOUT: Duration = Duration::from_millis(500);
+const START_TIMEOUT: Duration = Duration::from_secs(3);
 
 pub(super) struct CursorGuardProcess {
     child: Child,
@@ -32,20 +33,22 @@ impl CursorGuardProcess {
         let output = child.stdout.take().ok_or_else(|| io::Error::other("Missing cursor guard output"))?;
         let (sender, responses) = mpsc::channel();
         thread::Builder::new().name("vgt-cursor-ack".into()).spawn(move || {
-            for line in BufReader::new(output).lines() {
-                match line {
-                    Ok(line) if sender.send(line.clone()).is_ok() => {}
-                    _ => break,
+            let mut reader = BufReader::new(output);
+            let mut line = String::new();
+            while let Ok(size) = reader.read_line(&mut line) {
+                if size == 0 || sender.send(line.trim_end_matches(['\r', '\n']).to_owned()).is_err() {
+                    break;
                 }
+                line.clear();
             }
         })?;
         let guard = Self { child, input: Some(input), responses, may_be_hidden: false };
-        guard.acknowledge()?;
+        guard.acknowledge(START_TIMEOUT)?;
         Ok(guard)
     }
 
-    fn acknowledge(&self) -> io::Result<()> {
-        match self.responses.recv_timeout(RESPONSE_TIMEOUT) {
+    fn acknowledge(&self, timeout: Duration) -> io::Result<()> {
+        match self.responses.recv_timeout(timeout) {
             Ok(line) if line == "ok" => Ok(()),
             Ok(line) => Err(io::Error::other(format!("Cursor guard: {line}"))),
             Err(error) => Err(io::Error::other(format!("Cursor guard response: {error}"))),
@@ -66,7 +69,7 @@ impl CursorGuardProcess {
         let input = self.input.as_mut().ok_or_else(|| io::Error::other("Cursor guard closed"))?;
         writeln!(input, "{}", if hidden { "hide" } else { "show" })?;
         input.flush()?;
-        self.acknowledge()?;
+        self.acknowledge(RESPONSE_TIMEOUT)?;
         self.may_be_hidden = hidden;
         Ok(())
     }
@@ -82,8 +85,9 @@ impl Drop for CursorGuardProcess {
                 Ok(Some(status)) => break status.success(),
                 Ok(None) if Instant::now() < deadline => thread::sleep(Duration::from_millis(10)),
                 _ => {
-                    let _ = self.child.kill();
-                    let _ = self.child.wait();
+                    if self.child.kill().is_ok() {
+                        let _ = self.child.wait();
+                    }
                     break false;
                 }
             }
@@ -116,4 +120,9 @@ pub fn run_cursor_guard() -> io::Result<()> {
         output.flush()?;
     }
     visibility.set_hidden(false)
+}
+
+/// Manual recovery after both the runtime and its guard have been stopped.
+pub fn restore_cursor_theme() -> io::Result<()> {
+    restore_system_cursors()
 }

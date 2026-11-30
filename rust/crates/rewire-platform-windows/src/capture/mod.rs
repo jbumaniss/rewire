@@ -10,7 +10,7 @@ mod raw_mouse;
 mod resources;
 
 pub use activation_control::ActivationControl;
-pub use cursor_guard_process::{CURSOR_GUARD_ARGUMENT, run_cursor_guard};
+pub use cursor_guard_process::{CURSOR_GUARD_ARGUMENT, restore_cursor_theme, run_cursor_guard};
 use context::with_context;
 use raw_mouse::raw_motion;
 use resources::Resources;
