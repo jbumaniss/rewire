@@ -1,7 +1,7 @@
 //! Platform-independent Rewire domain foundation.
 #![forbid(unsafe_code)]
 
-pub mod activation;
+pub mod activation_service;
 pub mod aim;
 pub mod controller;
 pub mod engine;

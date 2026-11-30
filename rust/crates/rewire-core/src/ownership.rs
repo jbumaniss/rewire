@@ -16,7 +16,7 @@ pub struct Ownership {
 }
 
 impl Ownership {
-    /// A press owns its matching release, even after focus loss.
+    /// A press owns its matching release, even after deactivation.
     pub fn edge(&mut self, input: Input, down: bool, capture: bool) -> Edge {
         if down {
             if let Some(owned) = self.held.get(&input) {
@@ -40,7 +40,7 @@ impl Ownership {
 mod tests {
     use super::*;
     #[test]
-    fn owned_release_stays_owned_after_focus_loss() {
+    fn owned_release_stays_owned_after_deactivation() {
         let mut state = Ownership::default();
         let key = Input::Key(65);
         assert_eq!(state.edge(key, true, true), Edge::Press);

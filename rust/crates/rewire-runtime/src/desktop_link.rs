@@ -6,7 +6,7 @@ use std::io::{self, BufRead, BufReader, Read, Write};
 use std::net::{Ipv4Addr, SocketAddr, TcpStream};
 use std::time::Duration;
 
-pub const PROTOCOL: &str = "VGT-DESKTOP/1";
+pub const PROTOCOL: &str = "VGT-DESKTOP/2";
 const IO_TIMEOUT: Duration = Duration::from_secs(3);
 
 /// Bound local IPC messages and reject unterminated input.
@@ -23,12 +23,11 @@ pub fn read_message(reader: &mut impl BufRead, limit: u64) -> io::Result<Option<
 
 pub fn run(args: impl Iterator<Item = OsString>) -> Result<(), String> {
     let args: Vec<String> = args.map(|arg| arg.into_string().map_err(|_| "Invalid argument".to_owned())).collect::<Result<_, _>>()?;
-    let [port, token, pid] = args.as_slice() else {
+    let [port, token] = args.as_slice() else {
         return Err("Invalid desktop launch arguments".into());
     };
     let port: u16 = port.parse().map_err(|_| "Invalid desktop port")?;
-    let pid: u32 = pid.parse().map_err(|_| "Invalid desktop PID")?;
-    if pid == 0 || token.len() != 64 || !token.bytes().all(|b| b.is_ascii_hexdigit()) {
+    if token.len() != 64 || !token.bytes().all(|b| b.is_ascii_hexdigit()) {
         return Err("Invalid desktop launch identity".into());
     }
     let addr = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
@@ -44,7 +43,7 @@ pub fn run(args: impl Iterator<Item = OsString>) -> Result<(), String> {
     let start = (|| {
         let path = settings_io::default_path().map_err(|e| e.to_string())?;
         let settings = settings_io::load(&path)?;
-        Session::start_for_desktop(&settings, pid)
+        Session::start(&settings)
     })();
     let mut session = match start {
         Ok(session) => session,

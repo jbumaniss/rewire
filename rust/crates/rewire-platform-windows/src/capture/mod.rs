@@ -1,10 +1,11 @@
 //! Native capture composition and message loop.
 mod activation_control;
 mod context;
+mod cursor_lock;
 mod hooks;
+mod keyboard_state;
 mod raw_mouse;
 mod resources;
-mod window;
 
 pub use activation_control::ActivationControl;
 use context::with_context;
@@ -18,11 +19,11 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::SyncSender;
 use std::time::{Duration, Instant};
-use window::CursorLock;
+use cursor_lock::CursorLock;
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
 // Initial policies, not measured guarantees. Keep them out of domain code.
-const FOCUS_POLL_MS: u32 = 2;
+const ACTIVATION_POLL_MS: u32 = 2;
 const MESSAGE_BATCH_LIMIT: usize = 128;
 const CLIP_REFRESH: Duration = Duration::from_millis(100);
 
@@ -60,36 +61,31 @@ fn run_inner(
     control: Arc<ActivationControl>,
 ) -> io::Result<()> {
     let mut resources = Resources::new();
-    context::install(profile, hotkey, sender, stopping.clone(), failed.clone(), control.clone());
+    context::install(profile, hotkey, sender, stopping.clone(), failed.clone(), control);
     resources.register()?;
     let mut cursor = CursorLock::default();
     ready
         .send(Ok(()))
         .map_err(|_| io::Error::other("Runtime stopped during startup"))?;
-    let mut previous_target = None;
-    let mut previous_bound = None;
+    let mut previous_active = false;
     let mut next_clip_refresh = Instant::now();
     loop {
         if stopping.load(Ordering::Acquire) || failed.load(Ordering::Acquire) {
             break;
         }
-        let (target, bound) = with_context(|ctx| {
+        let active = with_context(|ctx| {
             ctx.refresh();
-            (ctx.target(), ctx.bound_target())
+            ctx.active()
         })
-        .unwrap_or_default();
-        if bound != previous_bound {
-            control.set_target_label(bound.map(window::describe));
-            previous_bound = bound;
-        }
+        .unwrap_or(false);
         let now = Instant::now();
-        if target != previous_target || (target.is_some() && now >= next_clip_refresh) {
-            cursor.update(target)?;
-            previous_target = target;
+        if active != previous_active || (active && now >= next_clip_refresh) {
+            cursor.update(active)?;
+            previous_active = active;
             next_clip_refresh = now + CLIP_REFRESH;
         }
         // SAFETY: MSG is initialized by PeekMessage; WM_INPUT is read before DefWindowProc.
-        // Limit each batch so focus/stop checks cannot starve under heavy mouse input.
+        // Limit each batch so activation/stop checks cannot starve under heavy mouse input.
         unsafe {
             let mut message = MSG::default();
             for _ in 0..MESSAGE_BATCH_LIMIT {
@@ -117,7 +113,7 @@ fn run_inner(
             if MsgWaitForMultipleObjectsEx(
                 0,
                 null(),
-                FOCUS_POLL_MS,
+                ACTIVATION_POLL_MS,
                 QS_ALLINPUT,
                 MWMO_INPUTAVAILABLE,
             ) == u32::MAX
@@ -126,6 +122,6 @@ fn run_inner(
             }
         }
     }
-    cursor.update(None)?;
+    cursor.update(false)?;
     Ok(())
 }

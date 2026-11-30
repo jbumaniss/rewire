@@ -1,7 +1,7 @@
 //! Thread-local capture policy and input ownership.
 use super::{ActivationControl, TimedEvent};
-use super::window::{foreground, pressed, valid_identity};
-use rewire_core::activation::{Activation, ActivationState, WindowIdentity};
+use super::keyboard_state::pressed;
+use rewire_core::activation_service::{ActivationService, ActivationState};
 use rewire_core::engine::InputEvent;
 use rewire_core::mapping::Input;
 use rewire_core::ownership::{Edge, Ownership};
@@ -11,19 +11,14 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::SyncSender;
-use std::time::{Duration, Instant};
-
-const SELECT_WINDOW_DELAY: Duration = Duration::from_secs(5);
-const SELECT_WINDOW_LIMIT: Duration = Duration::from_secs(20);
+use std::time::Instant;
 
 pub(super) struct Context {
-    activation: Activation,
-    state: ActivationState,
+    activation: ActivationService,
     hotkey: u16,
     previous_hotkey: bool,
     hotkey_pending: bool,
     control: Arc<ActivationControl>,
-    select_at: Option<Instant>,
     ownership: Ownership,
     mapped: BTreeSet<Input>,
     sender: SyncSender<TimedEvent>,
@@ -48,21 +43,13 @@ impl Context {
         self.refresh();
     }
 
-    pub(super) fn bound_target(&self) -> Option<WindowIdentity> {
-        self.activation.target()
-    }
-
-    pub(super) fn target(&self) -> Option<WindowIdentity> {
-        if self.state == ActivationState::Active {
-            self.activation.target()
-        } else {
-            None
-        }
+    pub(super) fn active(&self) -> bool {
+        self.activation.state() == ActivationState::Active
     }
 
     pub(super) fn motion(&mut self, dx: i32, dy: i32) {
         self.refresh();
-        if self.state == ActivationState::Active {
+        if self.active() {
             self.emit(InputEvent::Motion(dx, dy));
         }
     }
@@ -77,74 +64,28 @@ impl Context {
             .is_err()
         {
             self.failed.store(true, Ordering::Release);
-            self.activation.disarm();
-            self.state = ActivationState::Disarmed;
+            self.activation.set_enabled(false);
             return false;
         }
         true
     }
 
     pub(super) fn refresh(&mut self) {
-        let halted = self.failed.load(Ordering::Acquire) || self.stopping.load(Ordering::Acquire);
+        let previous = self.activation.state();
         let hotkey_edge = std::mem::take(&mut self.hotkey_pending);
-        let foreground = foreground().filter(|window| window.process_id != self.control.desktop_pid);
-        if let Some(target) = self.activation.target()
-            && !valid_identity(target)
-        {
-            self.activation.invalidate(target);
-        }
-        let next = if halted {
-            self.activation.disarm();
-            self.select_at = None;
-            self.control.set_selecting(false);
-            ActivationState::Disarmed
+        let halted = self.failed.load(Ordering::Acquire) || self.stopping.load(Ordering::Acquire);
+        if halted {
+            self.activation.set_enabled(false);
         } else {
             if hotkey_edge {
-                if self.select_at.take().is_some() {
-                    // A focused external window can complete pending selection.
-                    // Pressing the shortcut in the desktop cancels it instead.
-                    if foreground.is_some() {
-                        self.activation.bind(foreground);
-                    }
-                } else if self.activation.target().is_none() && foreground.is_none() {
-                    self.select_at = Some(Instant::now() + SELECT_WINDOW_DELAY);
-                } else {
-                    self.activation.toggle(foreground);
-                }
+                self.activation.toggle();
             }
-            let mut state = self.activation.state(foreground);
-            match self.control.take() {
-                Some(false) => {
-                    self.select_at = None;
-                    self.activation.disarm();
-                    state = self.activation.state(foreground);
-                }
-                Some(true) => {
-                    if self.activation.arm_selected() {
-                        self.select_at = None;
-                        state = self.activation.state(foreground);
-                    } else {
-                        self.select_at = Some(Instant::now() + SELECT_WINDOW_DELAY);
-                    }
-                }
-                None => {}
+            if let Some(enabled) = self.control.take() {
+                self.activation.set_enabled(enabled);
             }
-            if let Some(deadline) = self.select_at {
-                let now = Instant::now();
-                if now >= deadline + SELECT_WINDOW_LIMIT - SELECT_WINDOW_DELAY {
-                    self.select_at = None;
-                } else if now >= deadline && foreground.is_some() {
-                    // Do not silently cancel while the desktop still has focus.
-                    self.select_at = None;
-                    self.activation.bind(foreground);
-                    state = self.activation.state(foreground);
-                }
-            }
-            self.control.set_selecting(self.select_at.is_some());
-            state
-        };
-        if next != self.state {
-            self.state = next;
+        }
+        let next = self.activation.state();
+        if next != previous {
             self.emit(InputEvent::Activation(next));
         }
     }
@@ -152,7 +93,7 @@ impl Context {
     pub(super) fn button(&mut self, input: Input, down: bool, passthrough: bool) -> bool {
         self.refresh();
         let capture =
-            !passthrough && self.state == ActivationState::Active && self.mapped.contains(&input);
+            !passthrough && self.active() && self.mapped.contains(&input);
         match self.ownership.edge(input, down, capture) {
             Edge::Pass => false,
             Edge::Suppress => true,
@@ -167,7 +108,7 @@ impl Context {
                 }
             }
             Edge::Release => {
-                if self.state == ActivationState::Active {
+                if self.active() {
                     self.emit(InputEvent::Button(input, false));
                 }
                 true
@@ -209,17 +150,15 @@ pub(super) fn install(
             ownership.edge(*input, true, false);
         }
     }
-    let activation = Activation::new(std::process::id());
+    let activation = ActivationService::default();
     let initial_hotkey = pressed(hotkey);
     CONTEXT.with(|cell| {
         *cell.borrow_mut() = Some(Context {
             activation,
-            state: ActivationState::Disarmed,
             hotkey,
             previous_hotkey: initial_hotkey,
             hotkey_pending: false,
             control,
-            select_at: None,
             ownership,
             mapped,
             sender,

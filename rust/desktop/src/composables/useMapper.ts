@@ -10,7 +10,7 @@ export function useMapper() {
   let timer: ReturnType<typeof setTimeout> | undefined
   let disposed = false
   const connected = computed(() => !['Stopped', 'Failed'].includes(snapshot.value.phase))
-  const enabled = computed(() => ['Selecting', 'Active', 'Armed away'].includes(snapshot.value.phase))
+  const enabled = computed(() => snapshot.value.phase === 'Active')
   async function refresh() {
     try {
       snapshot.value = await api.runtimeStatus()

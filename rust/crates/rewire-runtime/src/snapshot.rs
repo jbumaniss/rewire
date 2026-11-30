@@ -1,5 +1,5 @@
 //! Low-rate application state projection.
-use rewire_core::activation::ActivationState;
+use rewire_core::activation_service::ActivationState;
 use rewire_core::controller::{Button, ControllerReport};
 use rewire_core::mapping::Input;
 use serde::{Deserialize, Serialize};
@@ -13,8 +13,6 @@ pub struct Snapshot {
     pub right: [f32; 2],
     pub triggers: [f32; 2],
     pub input_events: u64,
-    #[serde(default)]
-    pub target_window: Option<String>,
     #[serde(default)]
     pub keyboard_presses: u64,
     #[serde(default)]
@@ -35,7 +33,6 @@ impl Default for Snapshot {
             right: [0.0; 2],
             triggers: [0.0; 2],
             input_events: 0,
-            target_window: None,
             keyboard_presses: 0,
             mouse_presses: 0,
             last_press: None,
@@ -49,7 +46,6 @@ impl Snapshot {
     pub(crate) fn report(&mut self, state: ActivationState, report: ControllerReport) {
         self.phase = match state {
             ActivationState::Disarmed => "Disarmed",
-            ActivationState::ArmedAway => "Armed away",
             ActivationState::Active => "Active",
         }.into();
         self.buttons = Button::ALL

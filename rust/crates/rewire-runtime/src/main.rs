@@ -47,10 +47,10 @@ fn run() -> Result<(), String> {
         return session.join();
     }
     println!(
-        "Focus the Remote Play window. Press F{} to bind/disarm.",
+        "Press F{} anywhere on the interactive Windows desktop to toggle translation.",
         settings.hotkey - 0x6f
     );
-    println!("Alt+Tab releases input. Return here and press Enter to stop.");
+    println!("Turn translation OFF before using the desktop. Press Enter here to stop.");
     let mut line = String::new();
     std::io::stdin()
         .read_line(&mut line)

@@ -1,5 +1,5 @@
 //! Deterministic runtime state machine. The scheduler and platform are external.
-use crate::activation::ActivationState;
+use crate::activation_service::ActivationState;
 use crate::aim::Aim;
 use crate::controller::{ControllerOutput, ControllerReport, Stick};
 use crate::mapping::{Input, Mapper};
@@ -164,7 +164,7 @@ mod tests {
     }
 
     #[test]
-    fn focus_loss_clears_every_transient_input() {
+    fn deactivation_clears_every_transient_input() {
         let mut engine = Engine::new(Profile::generic());
         engine.handle(
             InputEvent::Activation(ActivationState::Active),
@@ -178,7 +178,7 @@ mod tests {
         );
         assert_eq!(
             engine.handle(
-                InputEvent::Activation(ActivationState::ArmedAway),
+                InputEvent::Activation(ActivationState::Disarmed),
                 Duration::ZERO
             ),
             Some(ControllerReport::default())

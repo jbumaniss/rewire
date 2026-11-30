@@ -149,7 +149,7 @@ fn run(path: PathBuf, requests: mpsc::Receiver<Request>, shared: &Mutex<Snapshot
     let port = listener.local_addr().map_err(|e| e.to_string())?.port();
     listener.set_nonblocking(true).map_err(|e| e.to_string())?;
     let secret = token()?;
-    elevate(&path, &format!("--desktop {port} {secret} {}", std::process::id()))?;
+    elevate(&path, &format!("--desktop {port} {secret}"))?;
     let deadline = Instant::now() + CONNECT_TIMEOUT;
     let (mut stream, mut reader) = loop {
         match requests.try_recv() {

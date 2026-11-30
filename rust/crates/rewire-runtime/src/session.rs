@@ -20,15 +20,11 @@ pub struct Session {
 
 impl Session {
     pub fn start(settings: &Settings) -> Result<Self, String> {
-        Self::start_for_desktop(settings, 0)
-    }
-
-    pub fn start_for_desktop(settings: &Settings, desktop_pid: u32) -> Result<Self, String> {
         settings.validate().map_err(str::to_owned)?;
         let profile = settings.active().ok_or("No active profile")?.clone();
         let (hotkey, hz) = (settings.hotkey, settings.report_hz);
         let stop = Arc::new(AtomicBool::new(false));
-        let control = Arc::new(capture::ActivationControl::new(desktop_pid));
+        let control = Arc::new(capture::ActivationControl::default());
         let thread_control = control.clone();
         let snapshot = Arc::new(Mutex::new(Snapshot {
             phase: "Starting".into(),
@@ -73,11 +69,6 @@ impl Session {
             .clone();
         if self.stop.load(Ordering::Acquire) && !matches!(status.phase.as_str(), "Stopped" | "Failed") {
             status.phase = "Stopping".into();
-        } else if status.phase == "Disarmed" && self.control.selecting() {
-            status.phase = "Selecting".into();
-        }
-        if matches!(status.phase.as_str(), "Active" | "Armed away" | "Disarmed") {
-            status.target_window = self.control.target_label();
         }
         status
     }
