@@ -1,4 +1,4 @@
-//! Bounded, aggregate native pipeline timing. No event history is retained.
+//! Aggregate native pipeline timing; raw traces are owned by a separate writer.
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 
@@ -29,6 +29,8 @@ impl Timing {
 #[derive(Debug, Default, Clone, Serialize, Deserialize)]
 pub struct Diagnostics {
     pub target_hz: u16,
+    pub trace_available: bool,
+    pub trace_dropped: u64,
     pub fine_timer_acquired: bool,
     pub active_ticks: u64,
     pub motion_ticks: u64,

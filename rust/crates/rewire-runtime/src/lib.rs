@@ -7,6 +7,8 @@ pub mod desktop_link;
 pub mod settings_io;
 #[cfg(windows)]
 pub mod diagnostics;
+#[cfg(windows)]
+mod diagnostic_trace_writer;
 
 #[cfg(windows)]
 mod policy;

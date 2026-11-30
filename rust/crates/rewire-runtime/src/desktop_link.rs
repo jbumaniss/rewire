@@ -6,7 +6,7 @@ use std::io::{self, BufRead, BufReader, Read, Write};
 use std::net::{Ipv4Addr, SocketAddr, TcpStream};
 use std::time::Duration;
 
-pub const PROTOCOL: &str = "VGT-DESKTOP/3";
+pub const PROTOCOL: &str = "VGT-DESKTOP/4";
 const COMMAND_LIMIT: u64 = 2048;
 const IO_TIMEOUT: Duration = Duration::from_secs(3);
 

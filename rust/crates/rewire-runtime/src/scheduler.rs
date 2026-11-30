@@ -1,5 +1,6 @@
 //! Report scheduling independent of the specific output adapter.
 use crate::aim_update_mailbox::AimUpdateMailbox;
+use crate::diagnostic_trace_writer::{DiagnosticTraceWriter, TraceRecord, micros};
 use crate::policy::*;
 use crate::snapshot::Snapshot;
 use rewire_core::activation_service::ActivationState;
@@ -49,6 +50,9 @@ impl Schedule<'_> {
         let mut stats = Snapshot { applied_aim: Some(profile.aim), ..Snapshot::default() };
         stats.diagnostics.target_hz = hz;
         stats.diagnostics.fine_timer_acquired = fine_timer_acquired;
+        let trace = DiagnosticTraceWriter::start().ok();
+        stats.diagnostics.trace_available = trace.is_some();
+        log_trace(&trace, &mut stats, TraceRecord::Start { report_hz: hz, aim: profile.aim });
         let mut engine = Engine::new(profile);
         stats.report(engine.state(), engine.report());
         *shared.lock().unwrap_or_else(|e| e.into_inner()) = stats.clone();
@@ -94,6 +98,7 @@ impl Schedule<'_> {
                     match message.event {
                         InputEvent::Motion(dx, dy) => {
                             pending_motion.get_or_insert(message.at);
+                            log_trace(&trace, &mut stats, TraceRecord::Motion { at_us: micros(message.at.saturating_duration_since(origin)), dx, dy, queue_us: micros(message.at.elapsed()) });
                             stats.diagnostics.motion_packets += 1;
                             stats.diagnostics.mouse_distance_counts += f64::from(dx).hypot(f64::from(dy));
                             if let Some(previous) = last_motion.replace(message.at) {
@@ -104,7 +109,8 @@ impl Schedule<'_> {
                                 }
                             }
                         }
-                        InputEvent::Activation(_) => {
+                        InputEvent::Activation(state) => {
+                            log_trace(&trace, &mut stats, TraceRecord::Activation { at_us: micros(message.at.saturating_duration_since(origin)), active: state == ActivationState::Active });
                             pending_motion = None;
                             last_motion = None;
                             last_active_tick = None;
@@ -147,11 +153,13 @@ impl Schedule<'_> {
                 if let Some(aim) = update {
                     engine.update_aim(aim).map_err(str::to_owned)?;
                     pending_motion = None;
+                    log_trace(&trace, &mut stats, TraceRecord::Calibration { at_us: micros(now.saturating_duration_since(origin)), aim });
                 }
                 let started = Instant::now();
                 let report = engine.tick(now.saturating_duration_since(origin));
+                let translation_time = started.elapsed();
                 if engine.state() == ActivationState::Active {
-                    stats.diagnostics.translation.record(started.elapsed());
+                    stats.diagnostics.translation.record(translation_time);
                     stats.diagnostics.active_ticks += 1;
                     if let Some(previous) = last_active_tick.replace(now) {
                         stats.diagnostics.active_tick_interval.record(now.saturating_duration_since(previous));
@@ -164,8 +172,10 @@ impl Schedule<'_> {
                     stats.full_deflection_ticks += 1;
                 }
                 let submitted = Instant::now();
-                if publisher.publish(report).map_err(|e| e.to_string())? {
-                    stats.diagnostics.bridge_submission.record(submitted.elapsed());
+                let changed = publisher.publish(report).map_err(|e| e.to_string())?;
+                let submission_time = submitted.elapsed();
+                if changed {
+                    stats.diagnostics.bridge_submission.record(submission_time);
                     stats.changed_reports += 1;
                     if let Some(at) = pending_motion {
                         stats.diagnostics.motion_to_report.record(at.elapsed());
@@ -173,6 +183,9 @@ impl Schedule<'_> {
                             .worst_input_to_report_ms
                             .max(at.elapsed().as_secs_f64() * 1000.0);
                     }
+                }
+                if engine.state() == ActivationState::Active {
+                    log_trace(&trace, &mut stats, TraceRecord::Tick { at_us: micros(now.saturating_duration_since(origin)), right: [report.right.x(), report.right.y()], lt: report.left_trigger.value(), translation_us: micros(translation_time), submission_us: if changed { micros(submission_time) } else { 0 }, changed });
                 }
                 if let Some(aim) = update {
                     stats.applied_aim = Some(aim);
@@ -187,6 +200,14 @@ impl Schedule<'_> {
             }
         }
         Ok(())
+    }
+}
+
+fn log_trace(trace: &Option<DiagnosticTraceWriter>, stats: &mut Snapshot, record: TraceRecord) {
+    if let Some(writer) = trace
+        && !writer.record(record)
+    {
+        stats.diagnostics.trace_dropped += 1;
     }
 }
 
