@@ -16,6 +16,7 @@ const mean = (timing: Timing) => timing.count ? (timing.total_ms / timing.count)
     <summary>Native latency diagnostics</summary>
     <template v-if="diagnostics">
       <p>Target {{ diagnostics.target_hz }} Hz · Fine timer: {{ diagnostics.fine_timer_acquired ? 'requested successfully' : 'not acquired' }}</p>
+      <p>Trace: {{ diagnostics.trace_available ? 'recording' : 'unavailable' }} · Dropped records: {{ diagnostics.trace_dropped }}</p>
       <p>Motion packets: {{ diagnostics.motion_packets }} · Active ticks: {{ diagnostics.active_ticks }} · Nonzero stick ticks: {{ diagnostics.motion_ticks }}</p>
       <p>Full deflection: {{ diagnostics.motion_ticks ? (100 * fullDeflectionTicks / diagnostics.motion_ticks).toFixed(1) : '0' }}% of nonzero stick ticks</p>
       <table>

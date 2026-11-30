@@ -6,6 +6,8 @@
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 1420 --strictPort",
     "build": "vue-tsc --noEmit && vite build",
+    "agent": "node agent/McpServer.mjs",
+    "agent:test": "node --test agent/McpServer.test.mjs",
     "tauri": "tauri",
     "native:dev": "tauri icon app-icon.svg && tauri dev",
     "native:build": "tauri icon app-icon.svg && tauri build --no-bundle"

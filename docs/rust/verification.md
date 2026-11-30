@@ -48,6 +48,10 @@ Test the published curve points, distance consistency under unsaturated motion, 
 
 The canonical settings location remains %LOCALAPPDATA%/VirtualGamepadTranslator/profiles.json. Export writes uniquely named full JSON backups in exports; import parses and validates before replacing settings and exports the previous configuration. Disconnect before import or reload. Native diagnostics aggregate input queue age, non-idle motion packet spacing, active tick spacing, translation computation, changed-report SDK round trip and motion-to-changed-report timing. Histograms use upper bounds 0.25, 0.5, 1, 2, 4, 8, 16, 32 and 64 ms plus overflow. No raw input history or external telemetry is retained. These counters cannot measure Remote Play or game rendering. Test malformed import, repeated exports, settings reload, and timing counters during F10 activation and shutdown.
 
+## Local MCP diagnostic workflow (pending Windows integration verification)
+
+See [local-agent.md](local-agent.md). The local agent uses a separate stdio server, a per-desktop file mailbox, typed operations and a revision-aware settings store. Native scheduler traces raw motion and output vectors asynchronously using a bounded rotating writer. Test MCP discovery, request/reply, partial patch validation, UI revision synchronization, trace rotation and dropped trace counters. No changes to the mapper math. 
+
 ## Required local sequence
 
 1. Close Python Rewire. Build the Rust workspace with the Windows MSVC toolchain. Run cargo fmt, Clippy and tests. Record dependency versions and commit generated lockfile and formatting changes.
