@@ -6,6 +6,7 @@ mod cursor_lock;
 mod system_cursor_visibility;
 mod hooks;
 mod keyboard_state;
+mod monitor_edge_selector;
 mod raw_mouse;
 mod resources;
 
