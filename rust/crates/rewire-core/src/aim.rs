@@ -2,6 +2,7 @@
 use crate::controller::Stick;
 use crate::motion_vector_estimator::MotionVectorEstimator;
 use crate::response_curve::{accelerated_radius, response, valid_gains, valid_points};
+use crate::tetik_mouse_estimator::{TetikMouseEstimator, TetikSettings};
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 
@@ -22,6 +23,7 @@ pub struct AimSettings {
     pub smoothing_ms: f32,
     pub window_ms: f32,
     pub invert_y: bool,
+    pub tetik: Option<TetikSettings>,
 }
 
 impl Default for AimSettings {
@@ -39,6 +41,7 @@ impl Default for AimSettings {
             smoothing_ms: 4.0,
             window_ms: DEFAULT_WINDOW_MS,
             invert_y: false,
+            tetik: None,
         }
     }
 }
@@ -61,12 +64,14 @@ impl AimSettings {
             && valid_gains(self.precision_gain, self.fast_turn_gain)
             && (0.0..=100.0).contains(&self.smoothing_ms)
             && (2.0..=60.0).contains(&self.window_ms)
+            && self.tetik.is_none_or(TetikSettings::valid)
     }
 }
 
 #[derive(Default)]
 pub struct Aim {
     motion: MotionVectorEstimator,
+    tetik: TetikMouseEstimator,
     last_tick: Option<Duration>,
 }
 
@@ -76,12 +81,20 @@ impl Aim {
             self.clear();
             return;
         }
-        let window = settings.sample_window();
-        self.motion.feed(at, dx, dy, window);
+        if settings.tetik.is_some() {
+            self.last_tick.get_or_insert(at);
+            self.tetik.add(dx, dy);
+        } else {
+            self.motion.feed(at, dx, dy, settings.sample_window());
+        }
     }
 
     pub fn clear(&mut self) {
         *self = Self::default();
+    }
+
+    pub(crate) fn begin_measured(&mut self, at: Duration) {
+        self.last_tick = Some(at);
     }
 
     /// Keep recent motion across output ticks, including ticks with no new
@@ -100,6 +113,10 @@ impl Aim {
         if !settings.valid() {
             self.clear();
             return Stick::default();
+        }
+        if let Some(measured) = settings.tetik {
+            let elapsed = self.last_tick.replace(now).map_or(Duration::ZERO, |last| now.saturating_sub(last));
+            return self.tetik.step(elapsed, measured, left_trigger, settings.invert_y);
         }
         let window = settings.sample_window();
         let elapsed = self
@@ -142,6 +159,26 @@ mod tests {
             smoothing_ms: 0.0,
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn measured_mode_does_not_apply_generic_curve_or_gain() {
+        let settings = AimSettings { tetik: Some(TetikSettings::default()), ..Default::default() };
+        let custom = AimSettings {
+            horizontal: 2.0, vertical: 3.0, full_scale_cps: 100.0,
+            precision_gain: 2.0, fast_turn_gain: 4.0, deadzone: 0.8,
+            response_points: Some([0.1, 0.2, 0.3]), ..settings
+        };
+        let mut a = Aim::default();
+        let mut b = Aim::default();
+        for (i, (dx, dy)) in [(1, 0), (3, 2), (-1, 1), (0, 0)].into_iter().enumerate() {
+            let at = ms(i as u64 * 4);
+            a.feed(at, dx, dy, settings);
+            b.feed(at, dx, dy, custom);
+            assert_eq!(a.tick(at + ms(2), settings), b.tick(at + ms(2), custom));
+        }
+        a.clear();
+        assert_eq!(a.tick(ms(30), settings), Stick::default());
     }
 
     #[test]

@@ -2,6 +2,8 @@
 import { computed } from 'vue'
 import type { Aim } from '../types'
 import ResponseCurveComponent from './ResponseCurveComponent.vue'
+import TetikCalibrationComponent from './TetikCalibrationComponent.vue'
+import { tetikDefaults } from '../services/TetikCalibrationService'
 import { countsForSpeed, lowLatencyCalibration, mouseSpeed, responsiveCalibration, sameCalibration } from '../services/MouseCalibrationService'
 const props = defineProps<{ aim: Aim; disabled: boolean; connected: boolean; applied: Aim | null }>()
 const emit = defineEmits<{ apply: [] }>()
@@ -11,7 +13,7 @@ const speed = computed({
   get: () => mouseSpeed(props.aim),
   set: value => { props.aim.full_scale_cps = countsForSpeed(value) },
 })
-const fields: { key: Exclude<keyof Aim,'invert_y' | 'response_points'>; label: string; min: number; max: number; step: number }[] = [
+const fields: { key: Exclude<keyof Aim,'invert_y' | 'response_points' | 'tetik'>; label: string; min: number; max: number; step: number }[] = [
   {key:'horizontal',label:'Horizontal multiplier',min:0.05,max:100,step:0.05},
   {key:'vertical',label:'Vertical multiplier',min:0.05,max:100,step:0.05},
   {key:'full_scale_cps',label:'Full-scale counts/sec',min:100,max:100000,step:1},
@@ -24,6 +26,14 @@ const fields: { key: Exclude<keyof Aim,'invert_y' | 'response_points'>; label: s
   <section class="panel calibration-panel">
     <h2>Mouse sensitivity</h2>
     <fieldset :disabled="disabled">
+      <label>Translation model
+        <select :value="aim.tetik ? 'tetik' : 'generic'" @change="aim.tetik = ($event.target as HTMLSelectElement).value === 'tetik' ? tetikDefaults() : null">
+          <option value="generic">Generic VGT</option>
+          <option value="tetik">GTA VI Xbox · Tetik measured</option>
+        </select>
+      </label>
+      <TetikCalibrationComponent v-if="aim.tetik" :settings="aim.tetik"/>
+      <template v-else>
       <div class="actions">
         <button type="button" @click="Object.assign(aim, responsiveCalibration(aim))">Apply responsive preset</button>
         <button type="button" @click="Object.assign(aim, lowLatencyCalibration(aim))">Reduce latency only</button>
@@ -37,10 +47,11 @@ const fields: { key: Exclude<keyof Aim,'invert_y' | 'response_points'>; label: s
       <label>Smoothing <b>{{ numeric(aim.smoothing_ms) }} ms</b><input v-model.number="aim.smoothing_ms" type="range" min="0" max="100" step="0.5"></label>
       <label>Motion window <b>{{ numeric(aim.window_ms) }} ms</b><input v-model.number="aim.window_ms" type="range" min="2" max="60" step="1"></label>
       <p class="muted">A shorter window reduces motion tail but can cause pulsing with low-polling mice. Try 10 ms first; smoothing can be zero.</p>
-      <label class="check"><input v-model="aim.invert_y" type="checkbox"> Invert vertical axis</label>
       <details><summary>Advanced calibration</summary><div class="settings-grid">
         <label v-for="field in fields" :key="field.key">{{ field.label }}<input v-model.number="aim[field.key]" type="number" :min="field.min" :max="field.max" :step="field.step"></label>
       </div></details>
+      </template>
+      <label class="check"><input v-model="aim.invert_y" type="checkbox"> Invert vertical axis</label>
     </fieldset>
     <div v-if="connected" class="actions">
       <button type="button" class="primary" :disabled="disabled || applied" @click="emit('apply')">Apply without reconnect</button>

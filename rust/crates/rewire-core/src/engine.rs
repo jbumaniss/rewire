@@ -52,6 +52,9 @@ impl Engine {
                     self.state = state;
                     self.mapper.clear();
                     self.aim.clear();
+                    if state == ActivationState::Active && self.profile.aim.tetik.is_some() {
+                        self.aim.begin_measured(at);
+                    }
                     self.right = Stick::default();
                     Some(self.report())
                 } else {

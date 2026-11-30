@@ -36,6 +36,14 @@ Existing profiles retain the legacy power response and neutral precision/fast-tu
 
 Both mouse axes now share a timestamped vector history, expiry and smoothing lifecycle. Strongly opposed motion (angle greater than 120 degrees against the accumulated vector) clears both coordinates together; minor single-axis corrections do not erase any history. Curves, gain, anti-deadzone, saturation, inversion and saved calibration are unchanged. Added tests for minor corrections, paired expiry, neutral release, reversal, rotated equivalents and diagonal angle preservation with active curves and LT gain. Validate straight horizontal, vertical and diagonal strokes and target-to-target transitions with the exact same calibration and game settings as the prior build. A game's camera response can still introduce directional distortion; no measured gameplay improvement is claimed.
 
+## Published GTA VI Xbox calibration (pending Windows verification)
+
+Tetik upstream commit bcb421030e63f5ad7c81b534085dc0ba6fecfeb3 (MIT), src/mouse.js, src/mapper.js and src/config.js, is the source of the separate measured look/ADS tables, normalized velocity inversion, per-axis maximum-rate corrections, bounded residual-count accumulator, and default settings. See docs/licenses/tetik-MIT.txt. No new bespoke curve. VGT uses actual native scheduler elapsed time and converts the browser Y convention to controller Y-up. LT selects the on-foot ADS table; vehicle-specific mode is not implemented. Existing profiles default to generic and their values are preserved.
+
+Required in-game GTA VI Xbox Series X settings: Look sensitivity horizontal 7 / vertical 3; Aim sensitivity horizontal 3 / vertical 7; Look acceleration 7; Aim acceleration 1; Standard aim response; right stick deadzone 4. Upstream defaults: sensitivity 14, ADS multiplier 0.6, Y ratio 1, smoothing 10 ms, carry 40 ms. Do not reuse these tables with different game settings. Vertical maxima are upstream estimates from horizontal measurements at matching sensitivity, not directly measured. ADS table represents steady-state pistol aim, not a model of its initial acceleration.
+
+Test the published curve points, distance consistency under unsaturated motion, axis corrections, bounded carry, stale reset, generic isolation, F10, and connected calibration. Compare identical mouse distances at different speeds in-game and verify long turns and ADS transitions. No Windows or Xbox measurements were performed here.
+
 ## Required local sequence
 
 1. Close Python Rewire. Build the Rust workspace with the Windows MSVC toolchain. Run cargo fmt, Clippy and tests. Record dependency versions and commit generated lockfile and formatting changes.
