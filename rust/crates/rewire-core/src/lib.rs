@@ -6,6 +6,7 @@ pub mod aim;
 pub mod controller;
 pub mod engine;
 pub mod mapping;
+mod motion_vector_estimator;
 pub mod ownership;
 pub mod profile;
 pub mod response_curve;

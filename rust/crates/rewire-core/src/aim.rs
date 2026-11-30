@@ -1,8 +1,8 @@
 //! Time-based velocity estimation; independent of controller report frequency.
 use crate::controller::Stick;
+use crate::motion_vector_estimator::MotionVectorEstimator;
 use crate::response_curve::{accelerated_radius, response, valid_gains, valid_points};
 use serde::{Deserialize, Serialize};
-use std::collections::VecDeque;
 use std::time::Duration;
 
 const DEFAULT_WINDOW_MS: f32 = 16.0;
@@ -64,61 +64,9 @@ impl AimSettings {
     }
 }
 
-/// One direction of recent counts. Reset on reversal, so a previous stroke
-/// cannot delay or cancel a new stroke in the opposite direction.
-#[derive(Default)]
-struct Axis {
-    samples: VecDeque<(Duration, i32)>,
-    sum: i64,
-    filtered: f32,
-}
-
-impl Axis {
-    fn expire(&mut self, now: Duration, window: Duration) {
-        while self
-            .samples
-            .front()
-            .is_some_and(|(at, _)| now.saturating_sub(*at) >= window)
-        {
-            if let Some((_, count)) = self.samples.pop_front() {
-                self.sum -= i64::from(count);
-            }
-        }
-        if self.samples.is_empty() {
-            self.sum = 0;
-            self.filtered = 0.0;
-        }
-    }
-
-    fn feed(&mut self, at: Duration, count: i32, window: Duration) {
-        if count == 0 {
-            return;
-        }
-        self.expire(at, window);
-        if self.sum.signum() != 0 && self.sum.signum() != i64::from(count.signum()) {
-            *self = Self::default();
-        }
-        // The runtime supplies monotonically ordered timestamps.
-        let at = self.samples.back().map_or(at, |(last, _)| at.max(*last));
-        self.samples.push_back((at, count));
-        self.sum += i64::from(count);
-    }
-
-    fn velocity(&mut self, now: Duration, window: Duration, alpha: f32) -> f32 {
-        self.expire(now, window);
-        if self.samples.is_empty() {
-            return 0.0;
-        }
-        let target = self.sum as f32 / window.as_secs_f32();
-        self.filtered += (target - self.filtered) * alpha;
-        self.filtered
-    }
-}
-
 #[derive(Default)]
 pub struct Aim {
-    x: Axis,
-    y: Axis,
+    motion: MotionVectorEstimator,
     last_tick: Option<Duration>,
 }
 
@@ -129,8 +77,7 @@ impl Aim {
             return;
         }
         let window = settings.sample_window();
-        self.x.feed(at, dx, window);
-        self.y.feed(at, dy, window);
+        self.motion.feed(at, dx, dy, window);
     }
 
     pub fn clear(&mut self) {
@@ -165,10 +112,9 @@ impl Aim {
             -(-elapsed.as_secs_f32() * 1000.0 / settings.smoothing_ms).exp_m1()
         };
         let gain = if left_trigger { settings.left_trigger_gain } else { 1.0 };
-        let x = self.x.velocity(now, window, alpha) * settings.horizontal * gain
-            / settings.full_scale_cps;
-        let y = self.y.velocity(now, window, alpha) * settings.vertical * gain
-            / settings.full_scale_cps;
+        let [vx, vy] = self.motion.velocity(now, window, alpha);
+        let x = vx * settings.horizontal * gain / settings.full_scale_cps;
+        let y = vy * settings.vertical * gain / settings.full_scale_cps;
         let length = x.hypot(y);
         if length == 0.0 || !length.is_finite() {
             return Stick::default();
@@ -275,6 +221,47 @@ mod tests {
         assert!(aim.tick(ms(3), settings).x() < 0.0);
         aim.clear();
         assert_eq!(aim.tick(ms(4), settings), Stick::default());
+    }
+
+    #[test]
+    fn minor_axis_correction_does_not_bend_the_averaged_stroke() {
+        let settings = AimSettings {
+            window_ms: 8.0,
+            full_scale_cps: 12000.0 / 13.0,
+            deadzone: 0.05,
+            response_points: Some([0.25, 0.40, 0.65]),
+            fast_turn_gain: 1.3,
+            ..linear()
+        };
+        let mut aim = Aim::default();
+        aim.feed(ms(0), 8, 4, settings);
+        aim.feed(ms(2), 8, -1, settings);
+        let stick = aim.tick(ms(3), settings);
+        assert!(stick.x() > 0.0 && stick.y() < 0.0);
+        assert!((-stick.y() / stick.x() - 3.0 / 16.0).abs() < 0.000001);
+    }
+
+    #[test]
+    fn straight_diagonal_preserves_angle_across_curve_gain_and_saturation() {
+        let settings = AimSettings {
+            window_ms: 8.0,
+            full_scale_cps: 12000.0 / 13.0,
+            deadzone: 0.05,
+            response_points: Some([0.25, 0.40, 0.65]),
+            fast_turn_gain: 1.75,
+            left_trigger_gain: 1.5,
+            smoothing_ms: 0.5,
+            ..linear()
+        };
+        let mut aim = Aim::default();
+        for (t, scale) in [1, 2, 3, 10, 100].into_iter().enumerate() {
+            aim.feed(ms(t as u64), 2 * scale, scale, settings);
+            let stick = aim.tick_with_trigger(ms(t as u64), settings, true);
+            assert!(stick.x() > 0.0);
+            assert!((-stick.y() / stick.x() - 0.5).abs() < 0.000001);
+            assert!(stick.x().hypot(stick.y()) <= 1.000001);
+        }
+        assert_eq!(aim.tick(ms(12), settings), Stick::default());
     }
 
     #[test]

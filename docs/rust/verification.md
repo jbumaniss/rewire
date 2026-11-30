@@ -32,6 +32,10 @@ Original Python Rewire requested a 1 ms multimedia timer period, used a 16 ms in
 
 Existing profiles retain the legacy power response and neutral precision/fast-turn gains. New curves interpolate three monotonic control points at 25%, 50% and 75% normalized velocity after gain, with endpoints fixed at zero and one. Precision and fast-turn gains blend smoothly between 20% and 75% base normalized velocity. The counter measures full-deflection output ticks, not actual game camera speed. Rebuild runtime and Tauri together for IPC protocol version 3. Test legacy profile loading, all presets, monotonic point editing, small movement, diagonal saturation, held LT, rapid reversal and idle neutral. In standby edit calibration, apply without reconnecting, confirm the applied snapshot matches the saved draft, then enable and verify changed behavior. Check invalid settings rejection and that live calibration does not change button ownership. No Windows compilation or gameplay results claimed for this revision.
 
+## Direction-preserving mouse estimator (pending Windows verification)
+
+Both mouse axes now share a timestamped vector history, expiry and smoothing lifecycle. Strongly opposed motion (angle greater than 120 degrees against the accumulated vector) clears both coordinates together; minor single-axis corrections do not erase any history. Curves, gain, anti-deadzone, saturation, inversion and saved calibration are unchanged. Added tests for minor corrections, paired expiry, neutral release, reversal, rotated equivalents and diagonal angle preservation with active curves and LT gain. Validate straight horizontal, vertical and diagonal strokes and target-to-target transitions with the exact same calibration and game settings as the prior build. A game's camera response can still introduce directional distortion; no measured gameplay improvement is claimed.
+
 ## Required local sequence
 
 1. Close Python Rewire. Build the Rust workspace with the Windows MSVC toolchain. Run cargo fmt, Clippy and tests. Record dependency versions and commit generated lockfile and formatting changes.
