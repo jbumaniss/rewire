@@ -14,3 +14,6 @@ mod scheduler;
 
 #[cfg(windows)]
 mod snapshot;
+
+#[cfg(windows)]
+mod aim_update_mailbox;

@@ -1,6 +1,6 @@
 //! Deterministic runtime state machine. The scheduler and platform are external.
 use crate::activation_service::ActivationState;
-use crate::aim::Aim;
+use crate::aim::{Aim, AimSettings};
 use crate::controller::{ControllerOutput, ControllerReport, Stick};
 use crate::mapping::{Control, Input, Mapper};
 use crate::profile::Profile;
@@ -76,6 +76,20 @@ impl Engine {
             self.right = self.aim.tick_with_trigger(now, self.profile.aim, trigger);
         }
         self.report()
+    }
+
+    /// Replace only calibration, without changing activation or button ownership.
+    /// Discard pre-update mouse samples so no old motion is reinterpreted.
+    pub fn update_aim(&mut self, settings: AimSettings) -> Result<(), &'static str> {
+        if !settings.valid() {
+            return Err("Invalid mouse calibration");
+        }
+        if self.profile.aim != settings {
+            self.profile.aim = settings;
+            self.aim.clear();
+            self.right = Stick::default();
+        }
+        Ok(())
     }
 
     /// Profile replacement is allowed only while disarmed and with cleared input.
@@ -232,6 +246,23 @@ mod tests {
         assert_eq!(engine.tick(Duration::from_millis(3)).right.x(), boosted);
         engine.handle(InputEvent::Button(Input::Mouse(2), false), Duration::from_millis(4));
         assert_eq!(engine.tick(Duration::from_millis(4)).right.x(), normal);
+    }
+
+    #[test]
+    fn live_calibration_clears_only_motion_and_preserves_held_buttons() {
+        let mut engine = Engine::new(Profile::generic());
+        engine.handle(InputEvent::Activation(ActivationState::Active), Duration::ZERO);
+        engine.handle(InputEvent::Button(Input::Key(0x20), true), Duration::ZERO);
+        engine.handle(InputEvent::Motion(50, 0), Duration::ZERO);
+        assert!(engine.tick(Duration::from_millis(1)).right.x() > 0.0);
+        let changed = AimSettings { fast_turn_gain: 2.0, ..AimSettings::default() };
+        engine.update_aim(changed).unwrap();
+        assert_eq!(engine.state(), ActivationState::Active);
+        assert!(engine.report().buttons.contains(Button::South));
+        assert_eq!(engine.tick(Duration::from_millis(2)).right, Stick::default());
+        assert!(engine.update_aim(AimSettings { fast_turn_gain: 0.0, ..changed }).is_err());
+        engine.handle(InputEvent::Button(Input::Key(0x20), false), Duration::from_millis(3));
+        assert_eq!(engine.report(), ControllerReport::default());
     }
 
     #[test]

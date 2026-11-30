@@ -1,6 +1,7 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { api } from '../api'
 import { stoppedSnapshot } from '../types'
+import type { Aim } from '../types'
 
 export function useMapper() {
   const snapshot = ref(stoppedSnapshot())
@@ -34,6 +35,17 @@ export function useMapper() {
     } catch (e) { error.value = String(e) }
     finally { busy.value = false }
   }
+  async function applyAim(aim: Aim, beforeApply: () => Promise<void>) {
+    busy.value = true
+    error.value = ''
+    try {
+      const draft = JSON.parse(JSON.stringify(aim)) as Aim
+      await beforeApply()
+      await api.setAim(draft)
+      await refresh()
+    } catch (e) { error.value = String(e) }
+    finally { busy.value = false }
+  }
   async function stop() {
     busy.value = true
     error.value = ''
@@ -54,5 +66,5 @@ export function useMapper() {
     if (!disposed) void poll()
   })
   onUnmounted(() => { disposed = true; clearTimeout(timer) })
-  return { snapshot, error, busy, available, connected, enabled, toggle, connect, stop }
+  return { snapshot, error, busy, available, connected, enabled, toggle, connect, stop, applyAim }
 }

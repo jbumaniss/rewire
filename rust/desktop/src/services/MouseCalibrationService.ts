@@ -30,3 +30,19 @@ export function responsiveCalibration(aim: Aim): Aim {
 export function lowLatencyCalibration(aim: Aim): Aim {
   return { ...aim, smoothing_ms: 0, window_ms: 10 }
 }
+
+// Rust serializes f32 values; compare with a small relative tolerance.
+export function sameCalibration(a: Aim, b: Aim | null): boolean {
+  if (!b) return false
+  return (Object.keys(a) as (keyof Aim)[]).every(key => {
+    const left = a[key]
+    const right = b[key]
+    if (typeof left === 'number' && typeof right === 'number') {
+      return Math.abs(left - right) <= 0.000001 * Math.max(1, Math.abs(left), Math.abs(right))
+    }
+    if (Array.isArray(left) && Array.isArray(right)) {
+      return left.length === right.length && left.every((value, i) => Math.abs(value - right[i]) <= 0.000001)
+    }
+    return left === right
+  })
+}

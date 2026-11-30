@@ -11,8 +11,9 @@ import AdvancedBindings from './components/AdvancedBindings.vue'
 import RuntimeSettings from './components/RuntimeSettings.vue'
 
 const { settings, active, saved, error: profileError, busy: profileBusy, save, copy, remove } = useProfiles()
-const { snapshot, error: mapperError, busy: mapperBusy, available, connected, enabled, toggle, connect, stop } = useMapper()
+const { snapshot, error: mapperError, busy: mapperBusy, available, connected, enabled, toggle, connect, stop, applyAim } = useMapper()
 const locked = computed(() => !available.value || connected.value || mapperBusy.value || profileBusy.value)
+const calibrationLocked = computed(() => !available.value || mapperBusy.value || profileBusy.value || !['Stopped', 'Failed', 'Disarmed'].includes(snapshot.value.phase))
 </script>
 <template>
   <main>
@@ -25,7 +26,7 @@ const locked = computed(() => !available.value || connected.value || mapperBusy.
       <KeyboardMap :key="active.id" :profile="active" :hotkey="settings.hotkey" :disabled="locked"/>
       <div class="detail-grid">
         <ControllerPreview :snapshot="snapshot" :profile="active"/>
-        <MouseCalibration :aim="active.aim" :disabled="locked"/>
+        <MouseCalibration :aim="active.aim" :disabled="calibrationLocked" :connected="connected" :applied="snapshot.applied_aim" @apply="applyAim(active.aim, save)"/>
       </div>
       <RuntimeSettings :settings="settings" :disabled="locked"/>
       <AdvancedBindings :key="'advanced-'+active.id" :profile="active" :hotkey="settings.hotkey" :disabled="locked"/>

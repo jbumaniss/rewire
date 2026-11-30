@@ -1,10 +1,11 @@
 import { invoke } from '@tauri-apps/api/core'
-import type { Settings, Snapshot } from './types'
+import type { Aim, Settings, Snapshot } from './types'
 
 export const api = {
   connect: () => invoke<void>('connect_mapper'),
   runtimeStatus: () => invoke<Snapshot>('runtime_status'),
   setEnabled: (enabled: boolean) => invoke<void>('set_mapper_enabled', { enabled }),
+  setAim: (aim: Aim) => invoke<void>('set_mapper_aim', { aim }),
   stop: () => invoke<void>('stop_mapper'),
   settings: () => invoke<Settings>('get_settings'),
   save: (settings: Settings) => invoke<void>('save_settings', { settings }),

@@ -1,4 +1,5 @@
 //! Report scheduling independent of the specific output adapter.
+use crate::aim_update_mailbox::AimUpdateMailbox;
 use crate::policy::*;
 use crate::snapshot::Snapshot;
 use rewire_core::controller::ControllerOutput;
@@ -20,6 +21,7 @@ pub(crate) struct Schedule<'a> {
     pub failed: &'a AtomicBool,
     pub capture_worker: &'a JoinHandle<()>,
     pub shared: &'a Mutex<Snapshot>,
+    pub aim_updates: &'a AimUpdateMailbox,
 }
 
 impl Schedule<'_> {
@@ -39,9 +41,10 @@ impl Schedule<'_> {
             failed,
             capture_worker,
             shared,
+            aim_updates,
         } = self;
+        let mut stats = Snapshot { applied_aim: Some(profile.aim), ..Snapshot::default() };
         let mut engine = Engine::new(profile);
-        let mut stats = Snapshot::default();
         stats.report(engine.state(), engine.report());
         *shared.lock().unwrap_or_else(|e| e.into_inner()) = stats.clone();
         let interval = Duration::from_secs_f64(1.0 / f64::from(hz));
@@ -117,9 +120,15 @@ impl Schedule<'_> {
             let now = Instant::now();
             if now >= next_tick {
                 next_tick = next_report_deadline(next_tick, now, interval);
+                // Consume calibration on the output owner, never the capture thread.
+                let update = aim_updates.try_take();
+                if let Some(aim) = update {
+                    engine.update_aim(aim).map_err(str::to_owned)?;
+                    pending_motion = None;
+                }
                 let report = engine.tick(now.saturating_duration_since(origin));
                 if report.right.x().hypot(report.right.y()) >= 0.999 {
-                    stats.saturated_reports += 1;
+                    stats.full_deflection_ticks += 1;
                 }
                 if publisher
                     .publish(report)
@@ -131,6 +140,10 @@ impl Schedule<'_> {
                             .worst_input_to_report_ms
                             .max(at.elapsed().as_secs_f64() * 1000.0);
                     }
+                }
+                if let Some(aim) = update {
+                    stats.applied_aim = Some(aim);
+                    immediate_snapshot = true;
                 }
                 pending_motion = None;
             }

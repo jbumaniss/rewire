@@ -6,7 +6,8 @@ use std::io::{self, BufRead, BufReader, Read, Write};
 use std::net::{Ipv4Addr, SocketAddr, TcpStream};
 use std::time::Duration;
 
-pub const PROTOCOL: &str = "VGT-DESKTOP/2";
+pub const PROTOCOL: &str = "VGT-DESKTOP/3";
+const COMMAND_LIMIT: u64 = 2048;
 const IO_TIMEOUT: Duration = Duration::from_secs(3);
 
 /// Bound local IPC messages and reject unterminated input.
@@ -57,12 +58,16 @@ pub fn run(args: impl Iterator<Item = OsString>) -> Result<(), String> {
             return Err(error);
         }
     };
-    while let Some(line) = read_message(&mut reader, 128).map_err(|e| e.to_string())? {
+    while let Some(line) = read_message(&mut reader, COMMAND_LIMIT).map_err(|e| e.to_string())? {
         match line.as_str() {
             "status" => {}
             "on" => session.request_activation(true),
             "off" => session.request_activation(false),
             "stop" => session.request_stop(),
+            _ if line.starts_with("aim ") => {
+                let aim = serde_json::from_str(&line[4..]).map_err(|e| format!("Invalid calibration command: {e}"))?;
+                session.request_aim(aim)?;
+            }
             _ => return Err("Unknown desktop command".into()),
         }
         let status = session.snapshot();

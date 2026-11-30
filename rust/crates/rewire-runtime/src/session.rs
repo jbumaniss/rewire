@@ -1,7 +1,9 @@
 //! Windows session: capture worker plus sole owner of virtual controller output.
+use crate::aim_update_mailbox::AimUpdateMailbox;
 use crate::policy::*;
 use crate::scheduler;
 pub use crate::snapshot::Snapshot;
+use rewire_core::aim::AimSettings;
 use rewire_core::engine::Publisher;
 use rewire_core::profile::{Profile, Settings};
 use rewire_platform_windows::{capture, hidmaestro::XboxOutput};
@@ -14,6 +16,7 @@ use std::time::{Duration, Instant};
 pub struct Session {
     stop: Arc<AtomicBool>,
     control: Arc<capture::ActivationControl>,
+    aim_updates: Arc<AimUpdateMailbox>,
     snapshot: Arc<Mutex<Snapshot>>,
     worker: Option<JoinHandle<()>>,
 }
@@ -26,6 +29,8 @@ impl Session {
         let stop = Arc::new(AtomicBool::new(false));
         let control = Arc::new(capture::ActivationControl::default());
         let thread_control = control.clone();
+        let aim_updates = Arc::new(AimUpdateMailbox::default());
+        let thread_aim_updates = aim_updates.clone();
         let snapshot = Arc::new(Mutex::new(Snapshot {
             phase: "Starting".into(),
             ..Default::default()
@@ -36,7 +41,7 @@ impl Session {
             .name("vgt-output".into())
             .spawn(move || {
                 let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                    run(profile, hotkey, hz, thread_stop, &thread_snapshot, thread_control)
+                    run(profile, hotkey, hz, thread_stop, &thread_snapshot, thread_control, &thread_aim_updates)
                 }))
                 .unwrap_or_else(|_| Err("Runtime worker panicked".into()));
                 let mut status = thread_snapshot.lock().unwrap_or_else(|e| e.into_inner());
@@ -46,6 +51,7 @@ impl Session {
                     error: result.err(),
                     input_events: previous.input_events,
                     changed_reports: previous.changed_reports,
+                    full_deflection_ticks: previous.full_deflection_ticks,
                     worst_input_to_report_ms: previous.worst_input_to_report_ms,
                     keyboard_presses: previous.keyboard_presses,
                     mouse_presses: previous.mouse_presses,
@@ -57,6 +63,7 @@ impl Session {
         Ok(Self {
             stop,
             control,
+            aim_updates,
             snapshot,
             worker: Some(worker),
         })
@@ -75,6 +82,13 @@ impl Session {
 
     pub fn request_activation(&self, enabled: bool) {
         self.control.request(enabled);
+    }
+
+    pub fn request_aim(&self, aim: AimSettings) -> Result<(), String> {
+        if self.stop.load(Ordering::Acquire) || self.is_finished() {
+            return Err("Mapper is stopping or stopped".into());
+        }
+        self.aim_updates.request(aim)
     }
 
     pub fn request_stop(&self) {
@@ -135,6 +149,7 @@ fn run(
     stop: Arc<AtomicBool>,
     shared: &Mutex<Snapshot>,
     control: Arc<capture::ActivationControl>,
+    aim_updates: &AimUpdateMailbox,
 ) -> Result<(), String> {
     let output = XboxOutput::connect().map_err(|e| e.to_string())?;
     let lease = output.capture_lease();
@@ -179,6 +194,7 @@ fn run(
             failed: &failed,
             capture_worker: guard.thread.as_ref().ok_or("Capture worker missing")?,
             shared,
+            aim_updates,
         }
         .run(profile, hz, &mut publisher)?;
 

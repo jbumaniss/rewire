@@ -81,8 +81,12 @@ const directions = ['LeftUp','LeftDown','LeftLeft','LeftRight'] as const
       <span v-for="button in centerButtons" :key="button" :class="{lit:lit(button)}"><b>{{ labels[button] }}</b> {{ buttonKey(button) }}</span>
       <span><b>LS ↑↓←→</b> {{ directions.map(kind => bound({kind})).join(' · ') }}</span>
     </div>
-    <p class="muted"><strong :class="{ 'limit-reached': Math.hypot(...snapshot.right) >= 0.999 }">{{ Math.hypot(...snapshot.right) >= 0.999 ? 'TURN LIMIT' : 'Right stick ' + Math.round(Math.hypot(...snapshot.right)*100) + '%' }}</strong> · Full-deflection ticks: {{ snapshot.saturated_reports }}</p>
+    <p class="muted"><strong :class="{ 'limit-reached': Math.hypot(...snapshot.right) >= 0.999 }">{{ Math.hypot(...snapshot.right) >= 0.999 ? 'TURN LIMIT' : 'Right stick ' + Math.round(Math.hypot(...snapshot.right)*100) + '%' }}</strong> · Full-deflection ticks: {{ snapshot.full_deflection_ticks }}</p>
     <p class="muted">Worst local input-to-report: <b>{{ snapshot.changed_reports ? snapshot.worst_input_to_report_ms.toFixed(2) + ' ms' : '–' }}</b> (excludes game and streaming latency)</p>
     <p class="muted">Captured keyboard presses: <b>{{ snapshot.keyboard_presses }}</b> · Mouse clicks: <b>{{ snapshot.mouse_presses }}</b> · Last: <b>{{ snapshot.last_press ? inputLabel(snapshot.last_press) : '–' }}</b></p>
   </section>
 </template>
+
+<style scoped>
+.limit-reached { color: #e9b864; }
+</style>

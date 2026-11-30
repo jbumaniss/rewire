@@ -2,6 +2,7 @@
 
 mod runtime_control;
 
+use rewire_core::aim::AimSettings;
 use rewire_core::profile::Settings;
 use rewire_runtime::session::Snapshot;
 use runtime_control::RuntimeControl;
@@ -48,6 +49,11 @@ fn set_mapper_enabled(state: State<'_, Desktop>, enabled: bool) -> Result<(), St
 }
 
 #[tauri::command]
+fn set_mapper_aim(state: State<'_, Desktop>, aim: AimSettings) -> Result<(), String> {
+    state.runtime.lock().unwrap_or_else(|e| e.into_inner()).set_aim(aim)
+}
+
+#[tauri::command]
 fn connect_mapper(state: State<'_, Desktop>) -> Result<(), String> {
     state.runtime.lock().unwrap_or_else(|e| e.into_inner()).connect(false)
 }
@@ -66,7 +72,7 @@ fn main() {
             app.manage(Desktop { path, runtime: Mutex::new(RuntimeControl::default()) });
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![get_settings, save_settings, copy_profile, remove_profile, runtime_status, set_mapper_enabled, connect_mapper, stop_mapper])
+        .invoke_handler(tauri::generate_handler![get_settings, save_settings, copy_profile, remove_profile, runtime_status, set_mapper_enabled, set_mapper_aim, connect_mapper, stop_mapper])
         .run(tauri::generate_context!())
         .expect("Could not initialize VGT desktop");
 }

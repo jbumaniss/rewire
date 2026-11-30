@@ -1,5 +1,6 @@
 //! The WebView stays unelevated. Only the fixed native mapper is launched with
 //! UAC consent, and only a bounded session-control protocol crosses the link.
+use rewire_core::aim::AimSettings;
 use rewire_runtime::{desktop_link::{PROTOCOL, read_message}, session::Snapshot};
 use std::io::{self, BufReader, Write};
 use std::net::{Ipv4Addr, TcpListener, TcpStream};
@@ -14,6 +15,7 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(120);
 
 enum Request {
     SetEnabled(bool),
+    SetAim(AimSettings),
     Stop,
 }
 
@@ -38,6 +40,16 @@ impl RuntimeControl {
             return if enabled { self.connect(true) } else { Ok(()) };
         }
         self.send(Request::SetEnabled(enabled))
+    }
+
+    pub fn set_aim(&self, aim: AimSettings) -> Result<(), String> {
+        if !aim.valid() {
+            return Err("Invalid mouse calibration".into());
+        }
+        if !matches!(self.snapshot().phase.as_str(), "Disarmed" | "Active") {
+            return Err("Mapper is not ready for calibration".into());
+        }
+        self.send(Request::SetAim(aim))
     }
 
     pub fn connect(&mut self, enable_when_ready: bool) -> Result<(), String> {
@@ -154,6 +166,7 @@ fn run(path: PathBuf, requests: mpsc::Receiver<Request>, shared: &Mutex<Snapshot
     let (mut stream, mut reader) = loop {
         match requests.try_recv() {
             Ok(Request::SetEnabled(enabled)) => enable_when_ready = enabled,
+            Ok(Request::SetAim(_)) => {}
             Ok(Request::Stop) | Err(mpsc::TryRecvError::Disconnected) => {
                 *shared.lock().unwrap_or_else(|e| e.into_inner()) = Snapshot::default();
                 return Ok(());
@@ -182,23 +195,26 @@ fn run(path: PathBuf, requests: mpsc::Receiver<Request>, shared: &Mutex<Snapshot
     let mut ready = false;
     let mut stopping = false;
     loop {
-        let mut command = "status";
+        let mut command = String::from("status");
         match requests.recv_timeout(POLL) {
             Ok(Request::Stop) => {
                 stopping = true;
-                command = "stop";
+                command = "stop".into();
             }
             Ok(Request::SetEnabled(enabled)) if !stopping => {
                 if ready {
-                    command = if enabled { "on" } else { "off" };
+                    command = if enabled { "on" } else { "off" }.into();
                     enable_when_ready = false;
                 } else { enable_when_ready = enabled; }
             }
-            Ok(Request::SetEnabled(_)) | Err(mpsc::RecvTimeoutError::Timeout) => {}
+            Ok(Request::SetAim(aim)) if ready && !stopping => {
+                command = format!("aim {}", serde_json::to_string(&aim).map_err(|e| e.to_string())?);
+            }
+            Ok(Request::SetEnabled(_) | Request::SetAim(_)) | Err(mpsc::RecvTimeoutError::Timeout) => {}
             Err(mpsc::RecvTimeoutError::Disconnected) => return Ok(()),
         }
         if ready && enable_when_ready && !stopping && command == "status" {
-            command = "on";
+            command = "on".into();
             enable_when_ready = false;
         }
         writeln!(stream, "{command}").map_err(|e| format!("Mapper {command} write: {e}"))?;

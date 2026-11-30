@@ -2,8 +2,10 @@
 import { computed } from 'vue'
 import type { Aim } from '../types'
 import ResponseCurveComponent from './ResponseCurveComponent.vue'
-import { countsForSpeed, lowLatencyCalibration, mouseSpeed, responsiveCalibration } from '../services/MouseCalibrationService'
-const props = defineProps<{ aim: Aim; disabled: boolean }>()
+import { countsForSpeed, lowLatencyCalibration, mouseSpeed, responsiveCalibration, sameCalibration } from '../services/MouseCalibrationService'
+const props = defineProps<{ aim: Aim; disabled: boolean; connected: boolean; applied: Aim | null }>()
+const emit = defineEmits<{ apply: [] }>()
+const applied = computed(() => sameCalibration(props.aim, props.applied))
 const numeric = (value: number) => typeof value === 'number' && Number.isFinite(value) ? value.toFixed(2) : '—'
 const speed = computed({
   get: () => mouseSpeed(props.aim),
@@ -40,6 +42,10 @@ const fields: { key: Exclude<keyof Aim,'invert_y' | 'response_points'>; label: s
         <label v-for="field in fields" :key="field.key">{{ field.label }}<input v-model.number="aim[field.key]" type="number" :min="field.min" :max="field.max" :step="field.step"></label>
       </div></details>
     </fieldset>
-    <p class="muted">The game still determines maximum turning speed. Changes apply when the mapper next connects.</p>
+    <div v-if="connected" class="actions">
+      <button type="button" class="primary" :disabled="disabled || applied" @click="emit('apply')">Apply without reconnect</button>
+      <span class="muted">{{ applied ? 'Applied to running mapper' : 'Not yet applied to running mapper' }}</span>
+    </div>
+    <p class="muted">The game still determines maximum turning speed. Toggle OFF to adjust calibration; apply without disconnecting. Other profile changes require reconnection.</p>
   </section>
 </template>

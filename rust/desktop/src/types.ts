@@ -11,11 +11,13 @@ export const labels: Record<Button, string> = { South: 'A', East: 'B', West: 'X'
 export type Phase = 'Stopped' | 'Starting' | 'Disarmed' | 'Active' | 'Stopping' | 'Failed'
 export type Snapshot = {
   phase: Phase; error: string | null; buttons: Button[]; left: [number, number]; right: [number, number]
-  triggers: [number, number]; input_events: number; changed_reports: number; saturated_reports: number; worst_input_to_report_ms: number
+  triggers: [number, number]; input_events: number; changed_reports: number; full_deflection_ticks: number; worst_input_to_report_ms: number
+  applied_aim: Aim | null
   keyboard_presses: number; mouse_presses: number; last_press: Input | null
 }
 export const stoppedSnapshot = (): Snapshot => ({
   phase: 'Stopped', error: null, buttons: [], left: [0, 0], right: [0, 0], triggers: [0, 0],
-  input_events: 0, changed_reports: 0, saturated_reports: 0, worst_input_to_report_ms: 0,
+  input_events: 0, changed_reports: 0, full_deflection_ticks: 0, worst_input_to_report_ms: 0,
+  applied_aim: null,
   keyboard_presses: 0, mouse_presses: 0, last_press: null,
 })
