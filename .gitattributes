@@ -1,1 +1,6 @@
+# Use LF for text files on every platform; leave binary files untouched.
+* text=auto eol=lf
+
+# Windows command scripts retain CRLF.
 *.bat text eol=crlf
+*.cmd text eol=crlf
