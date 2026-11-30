@@ -5,6 +5,8 @@ pub mod session;
 #[cfg(windows)]
 pub mod desktop_link;
 pub mod settings_io;
+#[cfg(windows)]
+pub mod diagnostics;
 
 #[cfg(windows)]
 mod policy;

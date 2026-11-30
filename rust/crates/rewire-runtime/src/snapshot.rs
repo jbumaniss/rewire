@@ -1,4 +1,5 @@
 //! Low-rate application state projection.
+use crate::diagnostics::Diagnostics;
 use rewire_core::activation_service::ActivationState;
 use rewire_core::aim::AimSettings;
 use rewire_core::controller::{Button, ControllerReport};
@@ -26,6 +27,8 @@ pub struct Snapshot {
     #[serde(default)]
     pub applied_aim: Option<AimSettings>,
     pub worst_input_to_report_ms: f64,
+    #[serde(default)]
+    pub diagnostics: Diagnostics,
 }
 
 impl Default for Snapshot {
@@ -45,6 +48,7 @@ impl Default for Snapshot {
             full_deflection_ticks: 0,
             applied_aim: None,
             worst_input_to_report_ms: 0.0,
+            diagnostics: Diagnostics::default(),
         }
     }
 }

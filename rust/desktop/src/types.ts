@@ -10,9 +10,16 @@ export type Settings = { version: number; active_profile: number; hotkey: number
 export const labels: Record<Button, string> = { South: 'A', East: 'B', West: 'X', North: 'Y', LeftShoulder: 'LB', RightShoulder: 'RB', LeftStick: 'LS click', RightStick: 'RS click', Menu: 'Menu', View: 'View', Guide: 'Guide', DpadUp: 'D-pad ↑', DpadDown: 'D-pad ↓', DpadLeft: 'D-pad ←', DpadRight: 'D-pad →' }
 
 export type Phase = 'Stopped' | 'Starting' | 'Disarmed' | 'Active' | 'Stopping' | 'Failed'
+export type Timing = { count: number; total_ms: number; max_ms: number; buckets: number[] }
+export type Diagnostics = {
+  target_hz: number; fine_timer_acquired: boolean; active_ticks: number; motion_ticks: number;
+  motion_packets: number; mouse_distance_counts: number; input_queue: Timing; motion_packet_gap: Timing;
+  active_tick_interval: Timing; translation: Timing; bridge_submission: Timing; motion_to_report: Timing;
+}
 export type Snapshot = {
   phase: Phase; error: string | null; buttons: Button[]; left: [number, number]; right: [number, number]
   triggers: [number, number]; input_events: number; changed_reports: number; full_deflection_ticks: number; worst_input_to_report_ms: number
+  diagnostics?: Diagnostics
   applied_aim: Aim | null
   keyboard_presses: number; mouse_presses: number; last_press: Input | null
 }

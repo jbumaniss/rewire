@@ -52,6 +52,7 @@ impl Session {
                     input_events: previous.input_events,
                     changed_reports: previous.changed_reports,
                     full_deflection_ticks: previous.full_deflection_ticks,
+                    diagnostics: previous.diagnostics,
                     worst_input_to_report_ms: previous.worst_input_to_report_ms,
                     keyboard_presses: previous.keyboard_presses,
                     mouse_presses: previous.mouse_presses,
@@ -155,7 +156,7 @@ fn run(
     let lease = output.capture_lease();
     // Keep the request alive across capture and report scheduling, including
     // orderly worker shutdown. A rejected request is nonfatal.
-    let _timer_resolution =
+    let timer_resolution =
         rewire_platform_windows::timer_resolution_guard::TimerResolutionGuard::request();
     let mut publisher = Publisher::new(output);
     let (sender, receiver) = mpsc::sync_channel(INPUT_QUEUE_CAPACITY);
@@ -195,6 +196,7 @@ fn run(
             capture_worker: guard.thread.as_ref().ok_or("Capture worker missing")?,
             shared,
             aim_updates,
+            fine_timer_acquired: timer_resolution.acquired(),
         }
         .run(profile, hz, &mut publisher)?;
 

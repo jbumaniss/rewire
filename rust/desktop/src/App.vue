@@ -9,8 +9,10 @@ import ControllerPreview from './components/ControllerPreview.vue'
 import MouseCalibration from './components/MouseCalibration.vue'
 import AdvancedBindings from './components/AdvancedBindings.vue'
 import RuntimeSettings from './components/RuntimeSettings.vue'
+import ProfileTransferComponent from './components/ProfileTransferComponent.vue'
+import DiagnosticsPanelComponent from './components/DiagnosticsPanelComponent.vue'
 
-const { settings, active, saved, error: profileError, busy: profileBusy, save, copy, remove } = useProfiles()
+const { settings, active, saved, error: profileError, busy: profileBusy, save, copy, remove, path, notice, reloadFromDisk, exportSettings, importSettings } = useProfiles()
 const { snapshot, error: mapperError, busy: mapperBusy, available, connected, enabled, toggle, connect, stop, applyAim } = useMapper()
 const locked = computed(() => !available.value || connected.value || mapperBusy.value || profileBusy.value)
 const calibrationLocked = computed(() => !available.value || mapperBusy.value || profileBusy.value || !['Stopped', 'Failed', 'Disarmed'].includes(snapshot.value.phase))
@@ -29,6 +31,8 @@ const calibrationLocked = computed(() => !available.value || mapperBusy.value ||
         <MouseCalibration :aim="active.aim" :disabled="calibrationLocked" :connected="connected" :applied="snapshot.applied_aim" @apply="applyAim(active.aim, save)"/>
       </div>
       <RuntimeSettings :settings="settings" :disabled="locked"/>
+      <ProfileTransferComponent :path="path" :notice="notice" :disabled="locked" :export-disabled="profileBusy" @export="exportSettings" @import="importSettings" @reload="reloadFromDisk"/>
+      <DiagnosticsPanelComponent :diagnostics="snapshot.diagnostics" :full-deflection-ticks="snapshot.full_deflection_ticks"/>
       <AdvancedBindings :key="'advanced-'+active.id" :profile="active" :hotkey="settings.hotkey" :disabled="locked"/>
     </template>
   </main>

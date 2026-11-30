@@ -2,6 +2,7 @@
 use crate::aim_update_mailbox::AimUpdateMailbox;
 use crate::policy::*;
 use crate::snapshot::Snapshot;
+use rewire_core::activation_service::ActivationState;
 use rewire_core::controller::ControllerOutput;
 use rewire_core::engine::{Engine, InputEvent, Publisher};
 use rewire_core::profile::Profile;
@@ -22,6 +23,7 @@ pub(crate) struct Schedule<'a> {
     pub capture_worker: &'a JoinHandle<()>,
     pub shared: &'a Mutex<Snapshot>,
     pub aim_updates: &'a AimUpdateMailbox,
+    pub fine_timer_acquired: bool,
 }
 
 impl Schedule<'_> {
@@ -42,8 +44,11 @@ impl Schedule<'_> {
             capture_worker,
             shared,
             aim_updates,
+            fine_timer_acquired,
         } = self;
         let mut stats = Snapshot { applied_aim: Some(profile.aim), ..Snapshot::default() };
+        stats.diagnostics.target_hz = hz;
+        stats.diagnostics.fine_timer_acquired = fine_timer_acquired;
         let mut engine = Engine::new(profile);
         stats.report(engine.state(), engine.report());
         *shared.lock().unwrap_or_else(|e| e.into_inner()) = stats.clone();
@@ -52,6 +57,8 @@ impl Schedule<'_> {
         let mut next_tick = origin + interval;
         let mut next_snapshot = origin + SNAPSHOT_INTERVAL;
         let mut pending_motion: Option<Instant> = None;
+        let mut last_motion: Option<Instant> = None;
+        let mut last_active_tick: Option<Instant> = None;
         while !stop.load(Ordering::Acquire) {
             if failed.load(Ordering::Acquire) {
                 return Err(ready_rx
@@ -83,12 +90,24 @@ impl Schedule<'_> {
                         ));
                     }
                     stats.input_events += 1;
+                    stats.diagnostics.input_queue.record(message.at.elapsed());
                     match message.event {
-                        InputEvent::Motion(..) => {
+                        InputEvent::Motion(dx, dy) => {
                             pending_motion.get_or_insert(message.at);
+                            stats.diagnostics.motion_packets += 1;
+                            stats.diagnostics.mouse_distance_counts += f64::from(dx).hypot(f64::from(dy));
+                            if let Some(previous) = last_motion.replace(message.at) {
+                                // Idle gaps are not mouse polling intervals.
+                                let gap = message.at.saturating_duration_since(previous);
+                                if gap <= Duration::from_millis(100) {
+                                    stats.diagnostics.motion_packet_gap.record(gap);
+                                }
+                            }
                         }
                         InputEvent::Activation(_) => {
                             pending_motion = None;
+                            last_motion = None;
+                            last_active_tick = None;
                             immediate_snapshot = true;
                         }
                         InputEvent::Button(input, down) => {
@@ -104,12 +123,15 @@ impl Schedule<'_> {
                     }
                     if let Some(report) =
                         engine.handle(message.event, message.at.saturating_duration_since(origin))
-                        && publisher.publish(report).map_err(|e| e.to_string())?
                     {
-                        stats.changed_reports += 1;
-                        stats.worst_input_to_report_ms = stats
-                            .worst_input_to_report_ms
-                            .max(message.at.elapsed().as_secs_f64() * 1000.0);
+                        let started = Instant::now();
+                        if publisher.publish(report).map_err(|e| e.to_string())? {
+                            stats.diagnostics.bridge_submission.record(started.elapsed());
+                            stats.changed_reports += 1;
+                            stats.worst_input_to_report_ms = stats
+                                .worst_input_to_report_ms
+                                .max(message.at.elapsed().as_secs_f64() * 1000.0);
+                        }
                     }
                 }
                 Err(RecvTimeoutError::Timeout) => {}
@@ -126,16 +148,27 @@ impl Schedule<'_> {
                     engine.update_aim(aim).map_err(str::to_owned)?;
                     pending_motion = None;
                 }
+                let started = Instant::now();
                 let report = engine.tick(now.saturating_duration_since(origin));
+                if engine.state() == ActivationState::Active {
+                    stats.diagnostics.translation.record(started.elapsed());
+                    stats.diagnostics.active_ticks += 1;
+                    if let Some(previous) = last_active_tick.replace(now) {
+                        stats.diagnostics.active_tick_interval.record(now.saturating_duration_since(previous));
+                    }
+                    if report.right.x().hypot(report.right.y()) > 0.0 {
+                        stats.diagnostics.motion_ticks += 1;
+                    }
+                }
                 if report.right.x().hypot(report.right.y()) >= 0.999 {
                     stats.full_deflection_ticks += 1;
                 }
-                if publisher
-                    .publish(report)
-                    .map_err(|e| e.to_string())?
-                {
+                let submitted = Instant::now();
+                if publisher.publish(report).map_err(|e| e.to_string())? {
+                    stats.diagnostics.bridge_submission.record(submitted.elapsed());
                     stats.changed_reports += 1;
                     if let Some(at) = pending_motion {
+                        stats.diagnostics.motion_to_report.record(at.elapsed());
                         stats.worst_input_to_report_ms = stats
                             .worst_input_to_report_ms
                             .max(at.elapsed().as_secs_f64() * 1000.0);

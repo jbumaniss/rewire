@@ -44,6 +44,10 @@ Required in-game GTA VI Xbox Series X settings: Look sensitivity horizontal 7 / 
 
 Test the published curve points, distance consistency under unsaturated motion, axis corrections, bounded carry, stale reset, generic isolation, F10, and connected calibration. Compare identical mouse distances at different speeds in-game and verify long turns and ADS transitions. No Windows or Xbox measurements were performed here.
 
+## User-file exchange and native diagnostics (pending Windows verification)
+
+The canonical settings location remains %LOCALAPPDATA%/VirtualGamepadTranslator/profiles.json. Export writes uniquely named full JSON backups in exports; import parses and validates before replacing settings and exports the previous configuration. Disconnect before import or reload. Native diagnostics aggregate input queue age, non-idle motion packet spacing, active tick spacing, translation computation, changed-report SDK round trip and motion-to-changed-report timing. Histograms use upper bounds 0.25, 0.5, 1, 2, 4, 8, 16, 32 and 64 ms plus overflow. No raw input history or external telemetry is retained. These counters cannot measure Remote Play or game rendering. Test malformed import, repeated exports, settings reload, and timing counters during F10 activation and shutdown.
+
 ## Required local sequence
 
 1. Close Python Rewire. Build the Rust workspace with the Windows MSVC toolchain. Run cargo fmt, Clippy and tests. Record dependency versions and commit generated lockfile and formatting changes.
