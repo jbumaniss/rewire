@@ -1,13 +1,16 @@
 //! Native capture composition and message loop.
 mod activation_control;
 mod context;
+mod cursor_guard_process;
 mod cursor_lock;
+mod system_cursor_visibility;
 mod hooks;
 mod keyboard_state;
 mod raw_mouse;
 mod resources;
 
 pub use activation_control::ActivationControl;
+pub use cursor_guard_process::{CURSOR_GUARD_ARGUMENT, run_cursor_guard};
 use context::with_context;
 use raw_mouse::raw_motion;
 use resources::Resources;
@@ -19,6 +22,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::SyncSender;
 use std::time::{Duration, Instant};
+use cursor_guard_process::CursorGuardProcess;
 use cursor_lock::CursorLock;
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
@@ -60,6 +64,7 @@ fn run_inner(
     ready: &SyncSender<Result<(), String>>,
     control: Arc<ActivationControl>,
 ) -> io::Result<()> {
+    let mut visibility = CursorGuardProcess::start()?;
     let mut resources = Resources::new();
     context::install(profile, hotkey, sender, stopping.clone(), failed.clone(), control);
     resources.register()?;
@@ -81,6 +86,7 @@ fn run_inner(
         let now = Instant::now();
         if active != previous_active || (active && now >= next_clip_refresh) {
             cursor.update(active)?;
+            visibility.set_hidden(active)?;
             previous_active = active;
             next_clip_refresh = now + CLIP_REFRESH;
         }
@@ -123,5 +129,6 @@ fn run_inner(
         }
     }
     cursor.update(false)?;
+    visibility.set_hidden(false)?;
     Ok(())
 }

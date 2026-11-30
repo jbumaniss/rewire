@@ -18,7 +18,7 @@ Author environment has no Rust compiler, Rust formatter, registry access or Wind
 
 ## Global activation revision (pending Windows verification)
 
-Window binding, focus suspension and selection were removed from the runtime and desktop. The previous focus-related acceptance criteria are superseded: F10 must toggle in any normal foreground application, Alt+Tab must not suspend translation, and OFF must clear controller output and release cursor confinement. Cursor hiding is still pending. Rebuild both runtime and desktop because the IPC protocol is now version 2. No Windows verification of this revision has been performed.
+Window binding, focus suspension and selection were removed from the runtime and desktop. The previous focus-related acceptance criteria are superseded: F10 must toggle in any normal foreground application, Alt+Tab must not suspend translation, and OFF must clear controller output and release cursor confinement. Cursor hiding is implemented in a subsequent revision with an independent recovery process; Windows verification is pending. Verify normal F10 OFF, disconnect, desktop close, capture failure, forced termination of runtime only, recovery-process failure, and preservation of a custom Windows cursor theme. A custom application-drawn pointer may remain visible. Rebuild both runtime and desktop because the IPC protocol is now version 2. No Windows verification of this revision has been performed.
 
 ## Required local sequence
 

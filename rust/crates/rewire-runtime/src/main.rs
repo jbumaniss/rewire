@@ -18,6 +18,13 @@ fn run() -> Result<(), String> {
     use rewire_runtime::{session::Session, settings_io};
     use std::path::PathBuf;
     let mut args = std::env::args_os().skip(1).peekable();
+    if args.peek().is_some_and(|arg| arg == rewire_platform_windows::capture::CURSOR_GUARD_ARGUMENT) {
+        args.next();
+        if args.next().is_some() {
+            return Err("Invalid cursor guard arguments".into());
+        }
+        return rewire_platform_windows::capture::run_cursor_guard().map_err(|error| error.to_string());
+    }
     if args.peek().is_some_and(|arg| arg == "--desktop") {
         args.next();
         return rewire_runtime::desktop_link::run(args);
