@@ -1,39 +1,49 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod runtime_control;
+mod settings_store;
+mod agent_bridge;
+mod agent_command_service;
 
 use rewire_core::aim::AimSettings;
 use rewire_core::profile::Settings;
 use rewire_runtime::session::Snapshot;
 use runtime_control::RuntimeControl;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
+use settings_store::SettingsStore;
+use agent_bridge::AgentBridge;
 use rewire_runtime::settings_io;
-use std::path::PathBuf;
 use tauri::{Manager, State};
 
 struct Desktop {
-    path: PathBuf,
-    runtime: Mutex<RuntimeControl>,
+    store: Arc<SettingsStore>,
+    runtime: Arc<Mutex<RuntimeControl>>,
+    _agent: AgentBridge,
 }
 
 #[tauri::command]
-fn get_settings(state: State<'_, Desktop>) -> Result<Settings, String> {
-    settings_io::load(&state.path)
+fn get_settings(state: State<'_, Desktop>) -> Result<(Settings, u64), String> {
+    state.store.read()
 }
 
 #[tauri::command]
-fn save_settings(state: State<'_, Desktop>, settings: Settings) -> Result<(), String> {
-    settings_io::save(&state.path, &settings)
+fn settings_revision(state: State<'_, Desktop>) -> u64 {
+    state.store.revision()
+}
+
+#[tauri::command]
+fn save_settings(state: State<'_, Desktop>, settings: Settings, expected_revision: u64) -> Result<(), String> {
+    state.store.save(&settings, expected_revision)
 }
 
 #[tauri::command]
 fn settings_path(state: State<'_, Desktop>) -> String {
-    state.path.display().to_string()
+    state.store.path().display().to_string()
 }
 
 #[tauri::command]
 fn export_settings(state: State<'_, Desktop>, settings: Settings) -> Result<String, String> {
-    settings_io::export(&state.path, &settings).map(|path| path.display().to_string())
+    settings_io::export(state.store.path(), &settings).map(|path| path.display().to_string())
 }
 
 #[tauri::command]
@@ -84,10 +94,13 @@ fn main() {
         .setup(|app| {
             let path = settings_io::default_path()?;
             settings_io::load(&path).map_err(std::io::Error::other)?;
-            app.manage(Desktop { path, runtime: Mutex::new(RuntimeControl::default()) });
+            let store = Arc::new(SettingsStore::new(path));
+            let runtime = Arc::new(Mutex::new(RuntimeControl::default()));
+            let agent = AgentBridge::start(store.clone(), runtime.clone()).map_err(std::io::Error::other)?;
+            app.manage(Desktop { store, runtime, _agent: agent });
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![get_settings, save_settings, settings_path, export_settings, import_settings_json, copy_profile, remove_profile, runtime_status, set_mapper_enabled, set_mapper_aim, connect_mapper, stop_mapper])
+        .invoke_handler(tauri::generate_handler![get_settings, settings_revision, save_settings, settings_path, export_settings, import_settings_json, copy_profile, remove_profile, runtime_status, set_mapper_enabled, set_mapper_aim, connect_mapper, stop_mapper])
         .run(tauri::generate_context!())
         .expect("Could not initialize VGT desktop");
 }

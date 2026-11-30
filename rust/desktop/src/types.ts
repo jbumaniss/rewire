@@ -12,7 +12,7 @@ export const labels: Record<Button, string> = { South: 'A', East: 'B', West: 'X'
 export type Phase = 'Stopped' | 'Starting' | 'Disarmed' | 'Active' | 'Stopping' | 'Failed'
 export type Timing = { count: number; total_ms: number; max_ms: number; buckets: number[] }
 export type Diagnostics = {
-  target_hz: number; fine_timer_acquired: boolean; active_ticks: number; motion_ticks: number;
+  target_hz: number; trace_available: boolean; trace_dropped: number; fine_timer_acquired: boolean; active_ticks: number; motion_ticks: number;
   motion_packets: number; mouse_distance_counts: number; input_queue: Timing; motion_packet_gap: Timing;
   active_tick_interval: Timing; translation: Timing; bridge_submission: Timing; motion_to_report: Timing;
 }
