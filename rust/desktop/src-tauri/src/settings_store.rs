@@ -36,7 +36,27 @@ impl SettingsStore {
         settings_io::save(&self.path, settings)
     }
 
-    pub(crate) fn patch_aim(&self, patch: Value) -> Result<(AimSettings, u64), String> {
+    /// Send an already-saved UI draft only if it is still the current aim.
+    pub(crate) fn apply_current_aim(
+        &self,
+        aim: AimSettings,
+        apply: impl FnOnce(AimSettings) -> Result<(), String>,
+    ) -> Result<(), String> {
+        let _revision = self.revision.lock().unwrap_or_else(|e| e.into_inner());
+        let settings = settings_io::load(&self.path)?;
+        if settings.active().map(|profile| profile.aim) != Some(aim) {
+            return Err("Saved calibration changed; reload before applying".into());
+        }
+        apply(aim)
+    }
+
+    /// Serialize persistence and runtime dispatch against other desktop saves.
+    /// The dispatch result remains distinct from successful disk persistence.
+    pub(crate) fn patch_aim<T>(
+        &self,
+        patch: Value,
+        dispatch: impl FnOnce(AimSettings) -> T,
+    ) -> Result<(AimSettings, u64, T), String> {
         let mut revision = self.revision.lock().unwrap_or_else(|e| e.into_inner());
         let mut settings = settings_io::load(&self.path)?;
         let id = settings.active_profile;
@@ -45,7 +65,8 @@ impl SettingsStore {
         profile.aim = aim;
         settings_io::save(&self.path, &settings)?;
         *revision += 1;
-        Ok((aim, *revision))
+        let dispatched = dispatch(aim);
+        Ok((aim, *revision, dispatched))
     }
 }
 

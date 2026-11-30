@@ -75,7 +75,7 @@ fn set_mapper_enabled(state: State<'_, Desktop>, enabled: bool) -> Result<(), St
 
 #[tauri::command]
 fn set_mapper_aim(state: State<'_, Desktop>, aim: AimSettings) -> Result<(), String> {
-    state.runtime.lock().unwrap_or_else(|e| e.into_inner()).set_aim(aim)
+    state.store.apply_current_aim(aim, |aim| state.runtime.lock().unwrap_or_else(|e| e.into_inner()).set_aim(aim))
 }
 
 #[tauri::command]
@@ -93,7 +93,10 @@ fn main() {
     tauri::Builder::default()
         .setup(|app| {
             let path = settings_io::default_path()?;
-            settings_io::load(&path).map_err(std::io::Error::other)?;
+            let settings = settings_io::load(&path).map_err(std::io::Error::other)?;
+            if !path.exists() {
+                settings_io::save(&path, &settings).map_err(std::io::Error::other)?;
+            }
             let store = Arc::new(SettingsStore::new(path));
             let runtime = Arc::new(Mutex::new(RuntimeControl::default()));
             let agent = AgentBridge::start(store.clone(), runtime.clone()).map_err(std::io::Error::other)?;

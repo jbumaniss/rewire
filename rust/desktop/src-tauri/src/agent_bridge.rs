@@ -4,7 +4,7 @@ use rewire_runtime::settings_io;
 use serde_json::{Value, json};
 use std::fs;
 use std::io::Read;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::{Arc, Mutex, atomic::{AtomicBool, Ordering}};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
@@ -32,7 +32,7 @@ impl AgentBridge {
         let worker_stop = stop.clone();
         let worker = thread::Builder::new().name("vgt-agent-bridge".into()).spawn(move || {
             while !worker_stop.load(Ordering::Acquire) {
-                process_requests(&directory, &store, &runtime);
+                process_requests(&directory, &store, &runtime, &worker_stop);
                 thread::sleep(Duration::from_millis(25));
             }
             // Only remove the descriptor if it still names this desktop session.
@@ -54,11 +54,13 @@ impl Drop for AgentBridge {
     }
 }
 
-fn process_requests(directory: &Path, store: &SettingsStore, runtime: &Mutex<RuntimeControl>) {
+fn process_requests(directory: &Path, store: &SettingsStore, runtime: &Mutex<RuntimeControl>, stop: &AtomicBool) {
     let Ok(entries) = fs::read_dir(directory) else { return; };
-    for entry in entries.flatten().take(64) {
+    for (path, id) in entries.flatten().filter_map(|entry| {
         let path = entry.path();
-        let Some(id) = request_id(&path) else { continue; };
+        request_id(&path).map(|id| (path, id))
+    }).take(64) {
+        if stop.load(Ordering::Acquire) { break; }
         let response = directory.join(format!("response-{id}.json"));
         let request = read_request(&path);
         // Remove before executing, preventing accidental replay.
@@ -80,7 +82,7 @@ fn request_id(path: &Path) -> Option<String> {
     (id.len() == 32 && id.bytes().all(|b| b.is_ascii_hexdigit())).then(|| id.to_owned())
 }
 
-fn read_request(path: &PathBuf) -> Result<Value, String> {
+fn read_request(path: &Path) -> Result<Value, String> {
     let mut bytes = Vec::new();
     fs::File::open(path).map_err(|e| e.to_string())?.take(REQUEST_LIMIT + 1).read_to_end(&mut bytes).map_err(|e| e.to_string())?;
     if bytes.len() as u64 > REQUEST_LIMIT { return Err("Agent request too large".into()); }

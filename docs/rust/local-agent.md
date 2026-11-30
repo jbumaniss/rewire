@@ -17,7 +17,7 @@ For clients supporting the usual stdio MCP configuration:
 }
 ```
 
-Use your actual absolute repository path and Node executable if necessary. The stdio server implements the legacy MCP initialize/tools handshake through protocol revision 2025-11-25. Use a compatible local MCP client. It is not a cloud connector. The desktop must run under the same Windows user as the agent.
+Use your actual absolute repository path and Node executable if necessary. For a local Codex CLI client, register with `codex mcp add rewire-vgt -- node C:\WinProjects\vgt\rust\desktop\agent\McpServer.mjs` and restart the client session. The stdio server implements the legacy MCP initialize/tools handshake through protocol revision 2025-11-25. Use a compatible local MCP client. It is not a cloud connector. The desktop must run under the same Windows user as the agent.
 
 ## Workflow
 

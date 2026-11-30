@@ -17,7 +17,7 @@ pub(crate) fn execute(store: &SettingsStore, runtime: &Mutex<RuntimeControl>, re
         }
         "get_status" => {
             let status = runtime.lock().unwrap_or_else(|e| e.into_inner()).snapshot();
-            Ok(serde_json::to_value(status).map_err(|e| e.to_string())?)
+            serde_json::to_value(status).map_err(|e| e.to_string())
         }
         "export_settings" => {
             let (settings, _) = store.read()?;
@@ -30,11 +30,17 @@ pub(crate) fn execute(store: &SettingsStore, runtime: &Mutex<RuntimeControl>, re
             if matches!(phase.as_str(), "Starting" | "Stopping") {
                 return Err("Mapper is transitioning; retry when ready".into());
             }
-            let (aim, revision) = store.patch_aim(patch)?;
-            if !matches!(phase.as_str(), "Active" | "Disarmed") {
-                return Ok(json!({"saved":true,"applied":false,"revision":revision,"aim":aim,"message":"Will apply on next connection"}));
-            }
-            let request = runtime.lock().unwrap_or_else(|e| e.into_inner()).set_aim(aim);
+            let (aim, revision, request) = store.patch_aim(patch, |aim| {
+                let mapper = runtime.lock().unwrap_or_else(|e| e.into_inner());
+                if matches!(mapper.snapshot().phase.as_str(), "Active" | "Disarmed") {
+                    Some(mapper.set_aim(aim))
+                } else {
+                    None
+                }
+            })?;
+            let Some(request) = request else {
+                return Ok(json!({"saved":true,"applied":false,"revision":revision,"aim":aim,"message":"Will apply on next connection or retry when ready"}));
+            };
             if let Err(error) = request {
                 return Ok(json!({"saved":true,"applied":false,"revision":revision,"aim":aim,"error":error}));
             }
