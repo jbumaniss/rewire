@@ -16,18 +16,21 @@ Python reference commit: 4e384e7982191d5dcfb0954c394b82f7e5083073. Rust branch: 
 
 Author environment has no Rust compiler, Rust formatter, registry access or Windows hardware. Cargo and npm lockfiles must be resolved by an actual toolchain. CI currently bootstraps lockfile resolution and records formatting as a non-blocking bootstrap check; after formatting and committing the resolved lockfiles, remove the bootstrap and enforce locked builds and formatting. Do not claim green CI without results.
 
+## Global activation revision (pending Windows verification)
+
+Window binding, focus suspension and selection were removed from the runtime and desktop. The previous focus-related acceptance criteria are superseded: F10 must toggle in any normal foreground application, Alt+Tab must not suspend translation, and OFF must clear controller output and release cursor confinement. Cursor hiding is still pending. Rebuild both runtime and desktop because the IPC protocol is now version 2. No Windows verification of this revision has been performed.
+
 ## Required local sequence
 
 1. Close Python Rewire. Build the Rust workspace with the Windows MSVC toolchain. Run cargo fmt, Clippy and tests. Record dependency versions and commit generated lockfile and formatting changes.
 2. Build the official SDK bridge and explicitly install its driver after reviewing upstream instructions. Run the hardware probe outside the game; check joy.cpl, axes, triggers, button release and unplug. If it fails, stop here and fix compatibility, rather than guessing at the driver.
-3. Run the headless mapper. Verify F10, Alt+Tab, focus return, target close/recreation, held keys, rapid press/release, stop and cursor release. Check unmapped inputs and OS shortcuts. Check driver-disconnect behavior without disrupting unrelated devices.
+3. Run the headless mapper. Verify F10 across applications, Alt+Tab without suspension, held keys, rapid press/release, stop and cursor release. Check unmapped inputs and OS shortcuts. Check driver-disconnect behavior without disrupting unrelated devices.
 4. Test GTA VI story mode using a manually selected profile. Calibrate sensitivity and deadzone on the real mouse. Compare identical mouse traces and report rates. 
 5. Build desktop and verify profile create/rename/duplicate/delete/select, validation, persistence after restart, saved-profile snapshot behavior and clean desktop exit. Confirm both executables are not run concurrently.
 
 ## Known limitations
 
-- Low-level hooks may be silently removed by Windows; the runtime detects reported failures, not every silent hook removal. F10 polling is independent. The capture worker uses per-message Raw Input; buffered capture is a candidate if measurement warrants it.
-- HWND/PID validation detects a destroyed window or changed owner on observation, not every same-process HWND reuse race.
+- Low-level hooks may be silently removed by Windows; the runtime detects reported failures, not every silent hook removal. F10 uses the low-level keyboard hook; silent hook removal can also affect the shortcut. The capture worker uses per-message Raw Input; buffered capture is a candidate if measurement warrants it.
 - Source-level queue overflow handling is not a measured latency guarantee. Short edges are submitted locally, but the game can sample less often and miss them.
 - Mouse translator retains timestamped movement over a configurable window, with bounded idle release. Defaults are provisional; movement retention adds a latency trade-off. Synthetic rate tests are unrun.
 - Event-to-report measurements begin at native callback/message receipt and cover changed reports only. They exclude hardware, driver-to-host, network, console and display latency. No actual latency or CPU improvement has been established.

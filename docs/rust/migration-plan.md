@@ -6,8 +6,8 @@ Reference branch: feature/modular-xbox-foundation. Do not merge or remove Python
 |---|---|---|
 | 0 | Architecture and portable foundation | Cargo fmt, Clippy and tests on Windows/Linux |
 | 1 | Native controller probe | Official HIDMaestro SDK; explicit driver setup, virtual Xbox 360 visible in joy.cpl/XInput; correct buttons/axes; neutral on exit |
-| 2 | Native input and focus | Relative counts verified; F10 bind/disarm; focus loss releases; short presses; no swallowed unrelated input; bounded queues |
-| 3 | Headless runtime | Fake adapters test lifecycle, mapping, controller failure, overflow, disconnect, focus transitions and shutdown |
+| 2 | Native input and global activation | Relative counts verified; F10 toggles globally; deactivation releases; short presses; no swallowed unrelated input; bounded queues |
+| 3 | Headless runtime | Fake adapters test lifecycle, mapping, controller failure, overflow, disconnect, activation transitions and shutdown |
 | 4 | Settings and bindings | Versioned Serde schema; multiple named persistent profiles with explicit selection, independent bindings and mouse settings, safe profile transitions; atomic writes; optionally import a user-selected legacy layout without modifying Python config |
 | 5 | Measured mouse translation | Compare legacy and candidate translators, small motion/reversals/saturation, adjustable generic sensitivity and deadzone; no invented optimum |
 | 6 | Desktop | Tauri + Vue UI, typed settings IPC, unprivileged profile management and binding editor; core independent of webview |

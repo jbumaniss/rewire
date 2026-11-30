@@ -37,7 +37,7 @@ Driver install is explicit. SDK may still manage updates during creation. Check 
 .\target\release\rewire-runtime.exe
 ```
 
-Settings: `%LOCALAPPDATA%\VirtualGamepadTranslator\profiles.json`. F10 binds/disarms the focused Remote Play window; Alt+Tab is intended to release output. Enter in the console to stop. Existing Python settings are untouched. Only one native session per Windows user; stop before restarting. The generic profile maps physical controls to Xbox controls, not game actions. Mouse window and sensitivity defaults are provisional.
+Settings: `%LOCALAPPDATA%\VirtualGamepadTranslator\profiles.json`. F10 toggles global translation independently of foreground focus; disable translation before using the desktop normally. Enter in the console to stop. Existing Python settings are untouched. Only one native session per Windows user; stop before restarting. The generic profile maps physical controls to Xbox controls, not game actions. Mouse window and sensitivity defaults are provisional.
 
 ## Profile editor (optional)
 
@@ -47,6 +47,6 @@ npm install
 npm run native:dev
 ```
 
-Run without administrator privileges. Save profiles, then start the headless mapper separately. Stop and restart to apply changes. Integrated start/stop and live preview are deferred until the privilege boundary is designed and verified. No extra driver or UI dependencies are introduced into the Rust translator.
+Run without administrator privileges. The desktop connects the elevated runtime in standby and displays its status and controller reports. Use the global shortcut or manual switch to enable translation. Disconnect before editing profiles; reconnect to apply changes. Rebuild both the runtime and desktop together (IPC protocol version 2). No extra driver or UI dependencies are introduced into the Rust translator.
 
 See [verification ledger](../docs/rust/verification.md), [dependency decisions](../docs/rust/dependencies.md) and [driver decision](../docs/rust/driver-decision.md). Build, driver behavior and gameplay remain unverified. Commit generated Cargo/npm lockfiles and formatter output after actual resolution.

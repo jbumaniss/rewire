@@ -12,9 +12,9 @@ The product is a universal keyboard/mouse-to-controller mapper, not a GTA-specif
 
 ```mermaid
 flowchart TD
-    UI["Unprivileged Vue profile editor"] <-->|"Settings only"| APP["Application facade"]
+    UI["Unprivileged Vue desktop"] <-->|"Settings and runtime commands"| APP["Application facade"]
     APP --> CORE["Portable runtime core"]
-    WIN["Windows input and focus adapter"] --> CORE
+    WIN["Windows input adapter"] --> CORE
     APP --> STORE["Saved profiles"]
     STORE -->|Explicit selection| PROFILE["Active profile snapshot"]
     PROFILE --> CORE
@@ -36,10 +36,10 @@ sequenceDiagram
     participant U as Desktop UI
     K->>W: Timestamped input
     W->>R: Ordered edges / relative counts
-    R->>R: Focus check, mapping, translation
+    R->>R: Mapping and translation
     R->>V: Controller report
     Note over U,R: Editor writes profiles; runtime takes a snapshot on start
-    Note over W,R: Queue overflow or focus loss invalidates input generation
+    Note over W,R: Queue overflow or deactivation invalidates input generation
     R->>V: Neutral report
     Note over U,V: UI never sends high-rate input events
 ```
@@ -47,9 +47,9 @@ sequenceDiagram
 ## Workspace
 
 - `rust/crates/rewire-core`: portable domain types, state machines, profiles, mapper, translation and deterministic tests.
-- `rewire-platform-windows`: native event loop, Windows raw input, foreground and cursor lifecycle, controller backend.
+- `rewire-platform-windows`: native event loop, Windows raw input, global activation and cursor lifecycle, controller backend.
 - `rewire-runtime`: orchestration, configuration repository, metrics, bounded queues and shutdown.
-- `rust/desktop`: isolated Tauri/Vue workspace, profile editor and settings commands. No platform types in UI DTOs.
+- `rust/desktop`: isolated Tauri/Vue workspace, profile editor, runtime controls and settings commands. No platform types in UI DTOs.
 - `rewire-probe`: headless hardware and latency validation CLI.
 
 Only create additional crates when their functionality is implemented. No empty abstraction layers. The portable crate must not depend on Tauri, Win32, a hardware driver or an async runtime.
@@ -82,10 +82,10 @@ A profile has a stable ID, user-defined name, keyboard/mouse bindings and mouse 
 
 ## Runtime invariants
 
-- A hotkey binds a specific HWND/PID; another foreground window cannot activate it.
-- Input ownership survives focus changes, but active controller input is cleared on deactivation.
+- The configured global function key and manual switch control one activation state. No application identity or foreground restriction is required.
+- Input ownership survives activation transitions, but active controller input is cleared on deactivation.
 - Ordered button edges must not be silently lost; overflow or worker failure disarms and neutralizes rather than replaying stale input.
-- No platform pointer or native handle crosses the portable boundary except opaque numeric window identity. Target window destruction must invalidate activation.
+- No platform pointer or native handle crosses the portable boundary.
 - Floating-point normalized controller reports are encoded only at the platform edge.
 - The output worker exclusively owns its controller; shutdown and restart require acknowledged release. External driver failure may prevent a neutral report, so failure is surfaced and target disposal attempted.
 - Native callbacks and UI never wait on logging or persistence.
