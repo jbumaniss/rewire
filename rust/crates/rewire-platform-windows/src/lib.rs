@@ -5,6 +5,8 @@
 pub mod capture;
 #[cfg(windows)]
 pub mod hidmaestro;
+#[cfg(windows)]
+pub mod timer_resolution_guard;
 #[cfg(any(windows, test))]
 mod report_wire;
 

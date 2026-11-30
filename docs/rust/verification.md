@@ -24,6 +24,10 @@ Window binding, focus suspension and selection were removed from the runtime and
 
 The scheduler retains its target cadence after minor delays and skips missed ticks after a stall. The responsive preset is opt-in: 6× base speed, 1 ms smoothing, 16 ms motion window, 1.25× LT gain. Existing profile values remain unchanged; old profiles deserialize with neutral LT gain. Compare 250 and 500 Hz with identical mouse DPI, in-game sensitivity and motion, using local worst event-to-report diagnostics. No measured latency improvement is claimed yet.
 
+## Follow-up responsiveness revision (pending verification)
+
+Original Python Rewire requested a 1 ms multimedia timer period, used a 16 ms input window, 6 ms default smoothing and 0.34 anti-deadzone. Rust now requests the same timer period for the active runtime session and releases it on shutdown. This is a request, not a guaranteed scheduler precision (especially on Windows 11). The revised opt-in responsive preset uses 16× speed, 1.5× LT gain, 0.10 anti-deadzone, 0.80 curve, zero smoothing and 10 ms input window. A latency-only preset preserves gain, curve and deadzone. Test 10 ms versus 16 ms at 500 Hz with identical physical mouse DPI and in-game sensitivity; try 8 ms only if slow movements remain continuous. Existing saved profiles are not migrated or rewritten automatically. Record local diagnostics and subjective motion tail, and compare with original Rewire. No hardware latency result is claimed.
+
 ## Required local sequence
 
 1. Close Python Rewire. Build the Rust workspace with the Windows MSVC toolchain. Run cargo fmt, Clippy and tests. Record dependency versions and commit generated lockfile and formatting changes.

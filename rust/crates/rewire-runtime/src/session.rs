@@ -138,6 +138,10 @@ fn run(
 ) -> Result<(), String> {
     let output = XboxOutput::connect().map_err(|e| e.to_string())?;
     let lease = output.capture_lease();
+    // Keep the request alive across capture and report scheduling, including
+    // orderly worker shutdown. A rejected request is nonfatal.
+    let _timer_resolution =
+        rewire_platform_windows::timer_resolution_guard::TimerResolutionGuard::request();
     let mut publisher = Publisher::new(output);
     let (sender, receiver) = mpsc::sync_channel(INPUT_QUEUE_CAPACITY);
     let (ready_tx, ready_rx) = mpsc::sync_channel(1);

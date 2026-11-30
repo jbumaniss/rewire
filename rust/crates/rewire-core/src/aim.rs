@@ -222,6 +222,20 @@ mod tests {
     }
 
     #[test]
+    fn ten_ms_window_preserves_periodic_slow_mouse_input_and_releases_early() {
+        let settings = AimSettings { window_ms: 10.0, ..linear() };
+        let mut aim = Aim::default();
+        for t in 0..=32 {
+            if t % 8 == 0 {
+                aim.feed(ms(t), 2, 0, settings);
+            }
+            assert!(aim.tick(ms(t), settings).x() > 0.0);
+        }
+        assert!(aim.tick(ms(41), settings).x() > 0.0);
+        assert_eq!(aim.tick(ms(42), settings), Stick::default());
+    }
+
+    #[test]
     fn steady_velocity_is_independent_of_input_and_output_frequency() {
         fn measure(mouse_ms: u64, output_ms: u64) -> Stick {
             let mut aim = Aim::default();
